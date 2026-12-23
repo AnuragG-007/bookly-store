@@ -1,0 +1,24 @@
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.coverage
+
+# Frontend dependencies and build output
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+/Frontend/next-env.d.ts
+
+# Credentials and local files
+.env
+.env.*
+!.env.example
+!/Frontend/.env.local.example
+/creds.txt
+.vscode/
+*.sqlite3
+/Backend/python
