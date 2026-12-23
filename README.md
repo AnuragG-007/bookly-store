@@ -1,49 +1,209 @@
 # BookHub
 
-BookHub is a full-stack marketplace for buying and renting books. Customers can search the catalog, check out a cart, and return rentals. Sellers manage listings, pricing, and inventory. Administrators review seller profiles and update their verification status.
+**A marketplace API for buying and renting books from independent sellers.**
 
-Purchases and rentals draw from the same inventory. Checkout records the price and shipping address at the time of purchase, reduces stock, and clears the cart in one database transaction. A rental takes one copy out of circulation until it is returned.
+BookHub models a shared inventory problem. The same book listing can be sold or rented, so both workflows must check the available stock before committing a change. Checkout saves the purchase price and shipping address as they were at the time of sale. Rental checkout temporarily removes one copy from stock, and a return restores it.
+
+**Django 5 · Django REST Framework · PostgreSQL 15 / SQLite · Next.js 14 · TypeScript**
+
+[Quick start](#quick-start) · [Architecture](#architecture) · [Database design](#database-design) · [API reference](#api-reference) · [Permissions](#roles-and-permissions) · [API demo](#api-demo) · [Testing](#testing)
+
+## What BookHub does
+
+| Workflow | What the backend handles |
+| --- | --- |
+| Browse | Public catalog and book details. Search by title, ISBN, description, or author. Filter by attributes such as price, condition, and sale or rental availability. |
+| Sell | Create a seller profile, create catalog listings, and manage owned listings and stock. |
+| Buy | Add books to a cart, edit quantities, check out with a shipping address, and read order history. |
+| Rent | Set a rental duration, calculate the fee and due date, record returns, and restore inventory. |
+| Review sellers | List seller profiles and approve or reject their verification status through an administrator API. |
 
 ## Architecture
 
-| Layer | Stack and responsibilities |
-| --- | --- |
-| Frontend | Next.js 14 App Router, React, and TypeScript. Tailwind CSS for styling, TanStack Query and Axios for API calls, and React Hook Form with Zod for form validation. |
-| Backend | Django 5 and Django REST Framework. Serializers validate requests, permission classes control access, and service modules implement workflows such as checkout and rental returns. |
-| Data and tooling | Django ORM and migrations, SQLite for local development, PostgreSQL 15 via Docker Compose, Simple JWT for API authentication, drf-spectacular for OpenAPI, and pytest-django for API tests. |
-
-The backend is organized into `users`, `books`, `cart`, `orders`, and `rentals` under [`Backend/apps`](Backend/apps). The [frontend routes](Frontend/src/app) group the storefront, authentication, seller workspace, and administrator screens.
-
-## Run locally
-
-Use Python 3.11 or 3.12 and Node.js 20 or later. Clone the repository first.
-
-```bash
-git clone https://github.com/AnuragG-007/bookly-store.git
-cd bookly-store
+```mermaid
+flowchart LR
+    UI["Next.js client<br/>React · TypeScript"] -->|"JSON over HTTP"| API["DRF routes and views<br/>JWT authentication · permissions"]
+    API --> Serializer["Serializers<br/>validate input · shape output"]
+    Serializer --> Services["Domain services<br/>checkout · inventory · rentals"]
+    API -->|"Simple catalog CRUD"| ORM["Django ORM<br/>models · migrations"]
+    Services --> ORM
+    ORM --> DB[("SQLite locally<br/>PostgreSQL via Docker Compose")]
 ```
 
-### Backend
+The backend is a modular Django application with five domain apps. Views dispatch HTTP requests, serializers validate data, permission classes and querysets enforce access, and services coordinate changes across tables.
 
-From the repository root, run the following in PowerShell.
+| Module | Responsibility |
+| --- | --- |
+| [Users](Backend/apps/users) | Email-based accounts, customer and seller profiles, JWT routes, seller verification |
+| [Books](Backend/apps/books) | Catalog listings, reference data, search, filtering, listing ownership |
+| [Cart](Backend/apps/cart) | One cart per user, one line per book per cart, current-price cart totals |
+| [Orders](Backend/apps/orders) | Checkout, stock decrements, purchase-time snapshots, order history |
+| [Rentals](Backend/apps/rentals) | Due dates, rental fees, returns, overdue state, stock restoration |
+| [Frontend](Frontend/src) | Next.js App Router, React Query and Axios for API data, Tailwind CSS, Zod form validation |
+
+## Database design
+
+The diagram shows the **12 domain tables**. Django also maintains framework tables for migrations, authentication, and token blacklisting. Domain rows use UUID primary keys. The dashed relationships use foreign keys outside the child table's primary key.
+
+```mermaid
+erDiagram
+    USERS_USER ||..o| USERS_USERPROFILE : has
+    USERS_USER ||..o| USERS_SELLERPROFILE : has
+    USERS_USER ||..o| CART_CART : owns
+    USERS_USER ||..o{ ORDERS_ORDER : places
+    USERS_USER ||..o{ RENTALS_RENTAL : holds
+    USERS_SELLERPROFILE ||..o{ BOOKS_BOOK : lists
+    BOOKS_CATEGORY ||..o{ BOOKS_BOOK : categorizes
+    BOOKS_AUTHOR ||..o{ BOOKS_BOOK : writes
+    BOOKS_PUBLISHER ||..o{ BOOKS_BOOK : publishes
+    CART_CART ||..o{ CART_CARTITEM : contains
+    BOOKS_BOOK ||..o{ CART_CARTITEM : added_as
+    ORDERS_ORDER ||..o{ ORDERS_ORDERITEM : contains
+    BOOKS_BOOK o|..o{ ORDERS_ORDERITEM : referenced_by
+    BOOKS_BOOK ||..o{ RENTALS_RENTAL : rented_as
+```
+
+| Physical table | Key relationships and business data |
+| --- | --- |
+| `users_user` | Unique email, account status, and role (`CUSTOMER`, `SELLER`, `ADMIN`) |
+| `users_userprofile` | Unique `user_id` and reusable shipping address fields |
+| `users_sellerprofile` | Unique `user_id`, unique store name, and verification flag |
+| `books_category` | Unique category name and optional description |
+| `books_author` | Author name and optional biography |
+| `books_publisher` | Publisher name and optional website |
+| `books_book` | Seller, category, author, and publisher foreign keys. Globally unique ISBN, sale price, daily rental rate, condition, availability flags, and shared stock |
+| `cart_cart` | Unique `user_id`, with one cart created on demand per user |
+| `cart_cartitem` | `cart_id` and `book_id` form a unique pair. The row holds the requested quantity |
+| `orders_order` | `user_id`, total, order and payment status, and shipping snapshot |
+| `orders_orderitem` | `order_id`, nullable `book_id`, quantity, purchase-time unit price, and subtotal |
+| `rentals_rental` | `user_id`, `book_id`, rental fee, due date, return timestamp, and status |
+
+**Why this structure?** Catalog metadata lives in separate tables so many listings can share an author, publisher, or category. Cart lines calculate totals from the current price. Order lines store price snapshots so later changes to a listing do not change a completed order.
+
+**Deletion behavior.** Django protects referenced catalog metadata from deletion. Deleting a listing clears its reference on historical order lines while retaining the line's quantity and price. Current model rules cascade the deletion to cart lines and rentals.
+
+## How inventory stays consistent
+
+### Purchase checkout
+
+1. The customer adds a book to a cart. The cart records quantity without reserving stock.
+2. `POST /api/v1/orders/checkout/` locks the cart and selects its items and related books for update on PostgreSQL. It validates sale availability and stock again and resolves shipping from the request or the customer's profile.
+3. In one transaction, the service creates the order and price snapshots, decrements stock, and clears the cart items. If a database or validation error aborts the transaction, its writes roll back together.
+
+### Rental and return
+
+1. `POST /api/v1/rentals/` locks the book row on PostgreSQL, checks rental availability, and decrements stock by one inside a transaction. The service saves the due date and fee, calculated as daily rate × days.
+2. `POST /api/v1/rentals/{rental_id}/return/` locks the rental with its related book, checks access and return status, restores stock, and records the return timestamp. A repeated return is rejected.
+3. Rental reads mark active rentals past their due date as overdue.
+
+> **Shared-stock example.** Starting with 8 copies, buying 2 leaves 6. Renting 1 leaves 5. Returning that rental restores the count to 6.
+
+Checkout and rental services use `transaction.atomic()` and `select_for_update()` for the critical write paths. SQLite supports local functional testing. PostgreSQL provides the row-locking behavior used to coordinate competing inventory writes. [Checkout service](Backend/apps/orders/services.py) · [Rental service](Backend/apps/rentals/services.py)
+
+## Roles and permissions
+
+BookHub combines **role-based permissions** for actions with **ownership checks** for individual records. DRF validates bearer tokens and loads the user. Backend permission classes check the user's role and profile, querysets scope orders and rentals, and services enforce listing ownership and cart access.
+
+| Action | Anonymous | Customer | Seller | Admin / staff |
+| --- | --- | --- | --- | --- |
+| Browse books and catalog metadata | Yes | Yes | Yes | Yes |
+| Manage cart, place orders, and rent books | — | Own | Own | Own |
+| List and retrieve orders or rentals | — | Own | Own | All |
+| Return a rental | — | Own | Own | Any |
+| Create a book listing | — | — | Requires seller profile | Requires seller profile |
+| Update or delete a book listing | — | — | Own listing | Service still requires matching seller profile |
+| Create or modify categories, authors, and publishers | — | — | Requires seller profile | Yes |
+| View and review seller profiles | — | — | — | Yes |
+
+- **Role assignment.** Public registration accepts customer and seller roles. Django's `createsuperuser` command provisions an administrator. A customer can apply for a seller profile through `auth/apply-seller/`, which upgrades their role to seller.
+- **Seller verification.** Registration or application creates an unverified seller profile. Approval sets the verification flag and ensures the seller role. Rejection clears the flag. Listing writes currently depend on role, profile, and ownership, so verification is a separate review state.
+- **Token lifecycle.** Login returns access and refresh tokens. The client sends the access token as `Authorization: Bearer <access_token>`. Refresh tokens rotate and are blacklisted after rotation. Logout blacklists the supplied refresh token.
+
+[Catalog permissions](Backend/apps/books/permissions.py) · [Seller review](Backend/apps/users/admin_views.py) · [JWT settings](Backend/config/settings/base.py)
+
+## API reference
+
+Local base URL is `http://127.0.0.1:8000/api/v1`. All paths below include the trailing slash.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| POST | `/auth/register/` | Create a customer or seller account |
+| POST | `/auth/login/` | Exchange email and password for access and refresh tokens |
+| POST | `/auth/refresh/` | Submit a refresh token to obtain fresh credentials |
+| POST | `/auth/logout/` | Blacklist a refresh token |
+| GET, PATCH | `/auth/me/` | Read or update the signed-in user's profile |
+| POST | `/auth/apply-seller/` | Create a seller profile using a store name |
+| GET, POST | `/books/` | Browse and filter the catalog or create a listing |
+| GET, PATCH, DELETE | `/books/{book_id}/` | Read, update, or delete a listing |
+| GET, POST | `/books/categories/`, `/books/authors/`, `/books/publishers/` | List or create catalog reference records |
+| GET, PATCH, DELETE | `/books/categories/{id}/`, `/books/authors/{id}/`, `/books/publishers/{id}/` | Read, update, or delete a reference record |
+| GET | `/cart/` | Get the current user's cart, lines, item count, and total |
+| POST | `/cart/items/` | Add a book and quantity to the cart |
+| PATCH, DELETE | `/cart/items/{item_id}/` | Change a cart line's quantity or remove it |
+| POST | `/orders/checkout/` | Turn the cart into a confirmed order and update stock |
+| GET | `/orders/`, `/orders/{order_id}/` | Read order history or an individual order |
+| GET, POST | `/rentals/` | List rentals or create one with a book ID and duration |
+| GET | `/rentals/{rental_id}/` | Read a rental, including status, due date, and fee |
+| POST | `/rentals/{rental_id}/return/` | Record a return and add a copy back to stock |
+| GET | `/admin-panel/sellers/` | List seller profiles as an administrator |
+| GET, PATCH, DELETE | `/admin-panel/sellers/{seller_id}/` | Inspect, edit, or delete a seller profile as an administrator |
+| POST | `/admin-panel/sellers/{seller_id}/approve/`, `/admin-panel/sellers/{seller_id}/reject/` | Update seller verification |
+
+[Swagger UI](http://127.0.0.1:8000/api/docs/) · [OpenAPI schema](http://127.0.0.1:8000/api/schema/) · [ReDoc](http://127.0.0.1:8000/api/redoc/)
+
+## API demo
+
+A fresh database has an empty catalog. Create a seller with `POST /auth/register/` using `email`, `password`, `first_name`, `last_name`, `role: "SELLER"`, and `store_name`. Sign in with `POST /auth/login/`. With the seller access token, create a category, author, and publisher using the collection endpoints above and a `name` for each. Use the returned IDs as `category_id`, `author_id`, and `publisher_id` when creating a book. Include `title`, `isbn`, `description`, `price`, `rental_price`, and `stock_quantity` (at least 2 for this demo).
+
+Then register and sign in as a separate customer. In a Bash terminal, set `TOKEN` to that customer's access token and `BOOK_ID` to the created listing's ID.
+
+```bash
+API=http://127.0.0.1:8000/api/v1
+
+# Public catalog with filtering and ordering
+curl -fsS "$API/books/?search=demo&sale_available=true&ordering=price"
+
+# Add a copy to the cart
+curl -fsS "$API/cart/items/" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"book_id\":\"$BOOK_ID\",\"quantity\":1}"
+
+# Create the order and verify it appears in order history
+curl -fsS "$API/orders/checkout/" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"shipping_address":"123 Example Street"}'
+curl -fsS "$API/orders/" -H "Authorization: Bearer $TOKEN"
+
+# Rent another copy for seven days
+curl -fsS "$API/rentals/" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"book_id\":\"$BOOK_ID\",\"rental_days\":7}"
+
+# Set RENTAL_ID from the rental response before running the return
+curl -fsS -X POST "$API/rentals/$RENTAL_ID/return/" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Checkout returns an order with line prices and a total. Rental creation returns the rental ID, fee, due date, and `ACTIVE` status. Returning the rental changes its status to `RETURNED` and restores one copy. Run `GET /books/{book_id}/` before and after these steps to observe the inventory changes.
+
+## Quick start
+
+Use Python 3.11 or 3.12 and Node.js 20 or later.
 
 ```powershell
-cd Backend
+git clone https://github.com/AnuragG-007/bookly-store.git
+cd bookly-store/Backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 
-On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`.
+On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`. To create an administrator, run `manage.py createsuperuser` with that Python executable from `Backend`.
 
-A fresh clone uses SQLite with an empty catalog. Open [Swagger UI](http://127.0.0.1:8000/api/docs/) to explore the API. The [OpenAPI schema](http://127.0.0.1:8000/api/schema/) and [ReDoc](http://127.0.0.1:8000/api/redoc/) are also available.
+For PostgreSQL, copy [`Backend/.env.example`](Backend/.env.example) to `Backend/.env`. Set `DJANGO_SECRET_KEY` and a URL-safe `POSTGRES_PASSWORD` to randomly generated values, then run `docker compose up --build` from `Backend`. Compose starts PostgreSQL and runs Django migrations before serving the API through Gunicorn. For local SQLite development, setting a persistent `DJANGO_SECRET_KEY` keeps JWTs valid across server restarts.
 
-For PostgreSQL, copy [`Backend/.env.example`](Backend/.env.example) to `Backend/.env`, set a generated `DJANGO_SECRET_KEY` and a generated URL-safe `POSTGRES_PASSWORD`, then run `docker compose up --build` from `Backend`. Compose runs migrations before starting the API. For a persistent signing key during local development, set `DJANGO_SECRET_KEY` in `Backend/.env`. Otherwise, restarting the development server invalidates existing JWTs.
-
-### Frontend
-
-Open a second terminal at the repository root.
+In a second terminal, from the repository root:
 
 ```bash
 cd Frontend
@@ -51,34 +211,20 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The frontend defaults to `http://127.0.0.1:8000/api/v1/`. To use a different API base URL, set `NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local`.
+Open [localhost:3000](http://localhost:3000). Use `NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local` to override the default API base URL.
 
-## Interview walkthrough
+## Testing
 
-Use Swagger UI or an HTTP client for the workflows below. API paths are relative to `/api/v1/`. For authenticated requests, pass the `access` token returned by login as `Authorization: Bearer <access_token>`.
-
-| Step | What to try | What to look for |
-| --- | --- | --- |
-| Set up a seller | `POST auth/register/` with `email`, `password`, `first_name`, `last_name`, `role: "SELLER"`, and `store_name`. Sign in with `POST auth/login/`. | Seller signup creates an unverified seller profile. |
-| Create a listing | As the seller, create a category, author, and publisher with `POST books/categories/`, `POST books/authors/`, and `POST books/publishers/` using a `name` for each. Then `POST books/` with their returned IDs as `category_id`, `author_id`, and `publisher_id`, plus `title`, `isbn`, `description`, `price`, `rental_price`, and `stock_quantity`. | Set stock to at least two and leave purchase and rental availability enabled. Try `GET books/?search=<title>&ordering=price` without a token. |
-| Buy a book | Register and sign in as a separate `CUSTOMER`. Send `book_id` and `quantity: 1` to `POST cart/items/`, then send `shipping_address` to `POST orders/checkout/`. | `GET orders/` shows the order with its unit price, `GET cart/` shows an empty cart, and the listing has one fewer copy. |
-| Rent and return | As the customer, send `book_id` and `rental_days: 7` to `POST rentals/`, then call `POST rentals/<rental_id>/return/` using the returned rental ID. | The rental has a due date and a fee based on the daily rate. Returning it records the return date and restores one copy. |
-| Review seller verification | Run `python manage.py createsuperuser` from `Backend` using the project virtual environment. Sign in through the API, call `GET admin-panel/sellers/`, then `POST admin-panel/sellers/<seller_id>/approve/` or `POST admin-panel/sellers/<seller_id>/reject/`. | The seller profile's `verified` flag changes. Listing permissions currently check the seller role, profile, and listing ownership. |
-
-The Next.js screens cover the storefront, cart, checkout, rentals, and seller and admin workspaces. Several frontend calls still use paths that differ from the Django routes, including account registration, cart additions, and seller administration. Use the API walkthrough for these flows. Checkout simulates a successful payment and has no payment gateway integration.
-
-## Code to review
-
-- [Checkout service](Backend/apps/orders/services.py) validates sale availability and stock, preserves unit prices and shipping details, and commits the order, inventory changes, and cart cleanup together.
-- [Rental service](Backend/apps/rentals/services.py) calculates the rental fee and due date, updates inventory on issue and return, and rejects a second return. Rental queries update overdue records when read.
-- [Catalog views](Backend/apps/books/views.py) expose search, filters, and ordering. [Catalog permissions](Backend/apps/books/permissions.py) allow public reads and apply role and ownership checks to writes.
-
-## Tests
-
-Run the backend suite from `Backend` with the virtual environment active, or use its Python executable directly.
+From `Backend`, run with the virtual environment active:
 
 ```bash
 python -m pytest -q
 ```
 
-The [54 API tests](Backend/tests) cover authentication, seller administration, catalog permissions, carts, checkout, and rentals. To focus on the inventory workflows, run `python -m pytest -q tests/test_05_orders.py tests/test_06_rentals.py`.
+The [54 backend tests](Backend/tests) cover account setup, authentication, seller administration, catalog operations, cart behavior, checkout, and rentals. For a focused run, use `python -m pytest -q tests/test_05_orders.py tests/test_06_rentals.py`.
+
+## Current scope
+
+- **Frontend integration.** Some screens still call different routes or expect different payloads than the Django API exposes. The API demo above uses the implemented backend contract.
+- **Payments.** Checkout sets the payment status to `PAID` as a simulation. Payment provider integration is outside the current workflow.
+- **Concurrency verification.** PostgreSQL is configured for local runs. Parallel last-copy checkout and rental tests on PostgreSQL, plus an idempotency key for checkout retries, are the next steps for validating this workflow under contention.
