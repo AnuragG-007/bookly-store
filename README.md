@@ -1,12 +1,34 @@
-# BookHub
+<div align="center">
 
-**A marketplace API for buying and renting books from independent sellers.**
+# 📚 BookHub
 
-BookHub models a shared inventory problem. The same book listing can be sold or rented, so both workflows must check the available stock before committing a change. Checkout saves the purchase price and shipping address as they were at the time of sale. Rental checkout temporarily removes one copy from stock, and a return restores it.
+**Multi-role marketplace for buying and renting books · Transactional inventory · REST API**
+
+![Django](https://img.shields.io/badge/Django-092E20?logo=django&logoColor=white)
+![DRF](https://img.shields.io/badge/REST-Django_REST_Framework-A30000)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![pytest](https://img.shields.io/badge/Testing-pytest-0A9EDC)
+
+[Quick start](#quick-start) · [Architecture](#architecture) · [Database design](#database-design) · [API reference](#api-reference) · [Permissions](#roles-and-permissions) · [Testing](#testing)
+
+</div>
+
+## Overview
+
+BookHub is a full-stack marketplace API for buying and renting books from independent sellers. The system models a **shared-inventory consistency problem**: a sale and a rental compete for the same physical copies. The backend coordinates these workflows with transactions and row-level locks, while preserving historical order prices and shipping details.
 
 **Django 5 · Django REST Framework · PostgreSQL 15 / SQLite · Next.js 14 · TypeScript**
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Database design](#database-design) · [API reference](#api-reference) · [Permissions](#roles-and-permissions) · [API demo](#api-demo) · [Testing](#testing)
+## Engineering highlights
+
+- **Transactional inventory management:** atomic purchasing, rental creation and returns, with PostgreSQL row locks for competing writes.
+- **Normalized relational schema:** 12 domain tables, UUID primary keys, foreign keys, unique constraints and price snapshots.
+- **Authentication and authorization:** email-based accounts, JWT rotation and blacklisting, role and ownership checks, and seller administration.
+- **Layered architecture:** modular Django apps with serializers, permission classes, domain services, ORM models and versioned APIs.
+- **API-first integration:** OpenAPI/Swagger, typed Next.js client, React Query, Axios interceptors and queued token-refresh logic.
+- **Test coverage:** backend pytest suites spanning authentication, seller review, catalog, cart, orders and rentals.
 
 ## What BookHub does
 
@@ -223,8 +245,11 @@ python -m pytest -q
 
 The [54 backend tests](Backend/tests) cover account setup, authentication, seller administration, catalog operations, cart behavior, checkout, and rentals. For a focused run, use `python -m pytest -q tests/test_05_orders.py tests/test_06_rentals.py`.
 
-## Current scope
+## Security, scope and roadmap
 
 - **Frontend integration.** Some screens still call different routes or expect different payloads than the Django API exposes. The API demo above uses the implemented backend contract.
 - **Payments.** Checkout sets the payment status to `PAID` as a simulation. Payment provider integration is outside the current workflow.
+- **Security hardening.** The current frontend stores JWTs in localStorage and mirrors the access token in a JavaScript-readable cookie; CORS is permissive. For a production deployment, use a deliberate token/session strategy, restrict CORS, use HTTPS, and add rate limits and security regression tests. Seller verification is a review state, not a prerequisite for all listing writes.
 - **Concurrency verification.** PostgreSQL is configured for local runs. Parallel last-copy checkout and rental tests on PostgreSQL, plus an idempotency key for checkout retries, are the next steps for validating this workflow under contention.
+
+- **Product roadmap.** Add payment provider integration, dedicated order management and inventory contention tests, align frontend routes with the API, and introduce operational metrics.
