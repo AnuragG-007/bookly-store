@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   CalendarClock,
@@ -35,18 +35,18 @@ function PurchaseCard({ book }: { book: Book }) {
   const [quantity, setQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
   const incrementCartCount = useCartStore((s) => s.incrementCartCount);
-  const openCart = useCartStore((s) => s.openCart);
+  const cache = useQueryClient();
 
   const inStock = book.stock_quantity > 0;
   const canPurchase = book.sale_available && inStock;
 
   const addToCart = useMutation({
     mutationFn: () =>
-      apiClient.post("/cart/add/", { book_id: book.id, quantity }),
+      apiClient.post("/cart/items/", { book_id: book.id, quantity }),
     onSuccess: () => {
       incrementCartCount(quantity);
       setJustAdded(true);
-      openCart();
+      cache.invalidateQueries({ queryKey: ["cart"] });
       setTimeout(() => setJustAdded(false), 2000);
     },
   });
@@ -148,7 +148,7 @@ function RentalCard({ book }: { book: Book }) {
       {book.rent_available ? (
         <>
           <p className="mt-3 text-3xl font-bold text-slate-900">
-            ${Number(book.rent_price_per_day).toFixed(2)}
+            ${Number(book.rental_price).toFixed(2)}
             <span className="text-base font-medium text-slate-400"> / day</span>
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -242,7 +242,7 @@ export default function BookDetailPage() {
         <div>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-[220px_1fr]">
             <div className="flex aspect-[3/4] items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-sm">
-              <BookOpen className="h-12 w-12 text-white/30" />
+              {book.cover_image ? <img src={book.cover_image} alt={book.title} className="h-full w-full rounded-xl object-cover" /> : <BookOpen className="h-12 w-12 text-white/30" />}
             </div>
 
             <div>
@@ -258,6 +258,7 @@ export default function BookDetailPage() {
                 by {nameOf(book.author) ?? "Unknown author"}
               </p>
 
+              <p className="mt-4 whitespace-pre-line text-slate-700">{book.description}</p>
               <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
                 <div>
                   <dt className="text-slate-400">ISBN</dt>

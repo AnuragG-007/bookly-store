@@ -235,6 +235,8 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000). Use `NEXT_PUBLIC_API_BASE_URL` in `Frontend/.env.local` to override the default API base URL.
 
+When deploying to Render and Vercel, set `CORS_ALLOWED_ORIGINS` on the backend to the exact HTTPS origin of the frontend (for example, `https://your-shop.vercel.app`, without a trailing slash). Redeploy after changing it. Render’s assigned hostname is picked up automatically; set `DJANGO_ALLOWED_HOSTS` for additional API domains. Both settings support comma-separated values.
+
 ## Testing
 
 From `Backend`, run with the virtual environment active:
@@ -243,13 +245,13 @@ From `Backend`, run with the virtual environment active:
 python -m pytest -q
 ```
 
-The [54 backend tests](Backend/tests) cover account setup, authentication, seller administration, catalog operations, cart behavior, checkout, and rentals. For a focused run, use `python -m pytest -q tests/test_05_orders.py tests/test_06_rentals.py`.
+The [56 backend tests](Backend/tests) cover account setup, authentication, seller administration, catalog operations, cart behavior, checkout, and rentals. For a focused run, use `python -m pytest -q tests/test_05_orders.py tests/test_06_rentals.py`.
 
 ## Security, scope and roadmap
 
-- **Frontend integration.** Some screens still call different routes or expect different payloads than the Django API exposes. The API demo above uses the implemented backend contract.
-- **Payments.** Checkout sets the payment status to `PAID` as a simulation. Payment provider integration is outside the current workflow.
-- **Security hardening.** The current frontend stores JWTs in localStorage and mirrors the access token in a JavaScript-readable cookie; CORS is permissive. For a production deployment, use a deliberate token/session strategy, restrict CORS, use HTTPS, and add rate limits and security regression tests. Seller verification is a review state, not a prerequisite for all listing writes.
+- **Storefront.** Search by title, author, or ISBN, filter purchase and rental listings, and view order history. The seller workspace can create catalog metadata while adding a listing.
+- **Payments.** Checkout records an unpaid order with payment due on delivery. Online payment processing and delivery reconciliation require additional integrations.
+- **Security hardening.** The current frontend stores JWTs in localStorage and mirrors the access token in a JavaScript-readable cookie. For a production deployment, use a deliberate token/session strategy, restrict CORS, use HTTPS, and add rate limits and security regression tests. Seller verification is a review state, not a prerequisite for all listing writes.
 - **Concurrency verification.** PostgreSQL is configured for local runs. Parallel last-copy checkout and rental tests on PostgreSQL, plus an idempotency key for checkout retries, are the next steps for validating this workflow under contention.
 
-- **Product roadmap.** Add payment provider integration, dedicated order management and inventory contention tests, align frontend routes with the API, and introduce operational metrics.
+- **Product roadmap.** Add payment provider integration, dedicated order management and inventory contention tests, exercise the deployed storefront end to end, and introduce operational metrics.

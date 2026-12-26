@@ -1,4 +1,4 @@
-from rest_framework import viewsets, status, permissions
+from rest_framework import serializers, viewsets, status, permissions
 from rest_framework.response import Response
 from rest_framework.decorators import action
 
@@ -32,14 +32,12 @@ class CartViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['patch'], url_path=r'items/(?P<item_id>[^/.]+)')
     def update_item(self, request, item_id=None):
-        quantity = request.data.get('quantity')
-        if quantity is None:
-            return Response({'quantity': 'This field is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        quantity = serializers.IntegerField(min_value=1).run_validation(request.data.get('quantity'))
 
         cart_item = CartService.update_item_quantity(
             user=request.user,
             item_id=item_id,
-            quantity=int(quantity)
+            quantity=quantity
         )
         return Response(CartItemSerializer(cart_item).data, status=status.HTTP_200_OK)
 

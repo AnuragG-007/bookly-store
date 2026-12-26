@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -25,6 +25,7 @@ interface RentalModalProps {
 }
 
 export function RentalModal({ book, onClose }: RentalModalProps) {
+  const cache = useQueryClient();
   const router = useRouter();
   const [isSuccess, setIsSuccess] = useState(false);
 
@@ -39,7 +40,7 @@ export function RentalModal({ book, onClose }: RentalModalProps) {
   });
 
   const rentalDays = watch("rental_days");
-  const dailyRate = Number(book.rent_price_per_day) || 0;
+  const dailyRate = Number(book.rental_price) || 0;
   const total = Number.isFinite(rentalDays) ? rentalDays * dailyRate : 0;
 
   const createRental = useMutation({
@@ -49,6 +50,7 @@ export function RentalModal({ book, onClose }: RentalModalProps) {
         rental_days: values.rental_days,
       }),
     onSuccess: () => {
+      cache.invalidateQueries();
       setIsSuccess(true);
       setTimeout(() => router.push("/rentals"), 1400);
     },

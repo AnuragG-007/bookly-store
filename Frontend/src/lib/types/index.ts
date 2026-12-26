@@ -14,7 +14,8 @@
 export type UserRole = "CUSTOMER" | "SELLER";
 
 export interface RegisterPayload {
-  username: string;
+  first_name: string;
+  last_name: string;
   email: string;
   password: string;
   role?: UserRole;
@@ -34,10 +35,11 @@ export interface TokenResponse {
 export interface UserProfile {
   id: string;
   email: string;
-  username: string;
+  first_name: string;
+  last_name: string;
   role: string;
   store_name?: string;
-  is_approved?: boolean;
+  seller_profile?: { id: string; store_name: string; verified: boolean } | null;
 }
 
 export interface ApplySellerPayload {
@@ -71,10 +73,12 @@ export interface Book {
   id: string;
   title: string;
   isbn: string;
+  description: string;
+  cover_image: string | null;
   /** DRF DecimalField is serialized as a string, e.g. "19.99" */
   price: string;
   /** DRF DecimalField is serialized as a string, e.g. "2.50" */
-  rent_price_per_day: string;
+  rental_price: string;
   stock_quantity: number;
   sale_available: boolean;
   rent_available: boolean;
@@ -101,7 +105,7 @@ export interface CartItem {
   id: string;
   book: Book;
   quantity: number;
-  subtotal: string;
+
 }
 
 export interface Cart {
@@ -116,24 +120,26 @@ export interface Cart {
 
 export interface CheckoutPayload {
   shipping_address?: string;
-  city?: string;
-  postal_code?: string;
+  shipping_city?: string;
+  shipping_postal_code?: string;
 }
 
 export interface OrderItem {
   id: string;
-  book: Book;
+  book: Book | null;
   quantity: number;
-  price_at_purchase: string;
+  unit_price: string;
+  subtotal: string;
 }
 
 export interface Order {
   id: string;
   items: OrderItem[];
   total_amount: string;
+  payment_status: string;
   shipping_address?: string;
-  city?: string;
-  postal_code?: string;
+  shipping_city?: string;
+  shipping_postal_code?: string;
   status: string;
   created_at: string;
 }

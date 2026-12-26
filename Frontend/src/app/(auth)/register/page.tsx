@@ -11,7 +11,8 @@ import { useAuth, getAuthErrorMessage } from "@/providers/AuthProvider";
 
 const registerSchema = z
   .object({
-    username: z.string().min(3, "At least 3 characters"),
+    first_name: z.string().trim().min(1, "Enter your first name"),
+    last_name: z.string().trim().min(1, "Enter your last name"),
     email: z.string().min(1, "Email is required").email("Enter a valid email"),
     password: z.string().min(8, "At least 8 characters"),
     role: z.enum(["CUSTOMER", "SELLER"]),
@@ -42,7 +43,8 @@ export default function RegisterPage() {
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
-      username: "",
+      first_name: "",
+      last_name: "",
       email: "",
       password: "",
       role: "CUSTOMER",
@@ -58,8 +60,6 @@ export default function RegisterPage() {
       await registerUser(values);
 
       if (values.role === "SELLER") {
-        // Seller accounts need approval — hold on this screen briefly so the
-        // person actually reads that before landing on the storefront.
         setIsSellerSubmitted(true);
         setTimeout(() => router.push("/"), 1800);
       } else {
@@ -117,9 +117,7 @@ export default function RegisterPage() {
                 Seller account submitted
               </h1>
               <p className="max-w-xs text-sm text-slate-500">
-                Your seller account is pending approval. You can browse the
-                storefront in the meantime — we'll notify you once you're
-                approved to list books.
+                Your seller profile is ready. Open your seller dashboard to add a listing.
               </p>
             </div>
           ) : (
@@ -167,25 +165,49 @@ export default function RegisterPage() {
 
                 <div>
                   <label
-                    htmlFor="username"
+                    htmlFor="first_name"
                     className="mb-1.5 block text-sm font-medium text-slate-700"
                   >
-                    Username
+                    First name
                   </label>
                   <input
-                    id="username"
-                    autoComplete="username"
-                    placeholder="janedoe"
-                    {...register("username")}
+                    id="first_name"
+                    autoComplete="given-name"
+                    placeholder="Jane"
+                    {...register("first_name")}
                     className={`w-full rounded-lg border px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
-                      errors.username
+                      errors.first_name
                         ? "border-red-300 focus:border-red-400"
                         : "border-slate-200 focus:border-indigo-400"
                     }`}
                   />
-                  {errors.username && (
+                  {errors.first_name && (
                     <p className="mt-1.5 text-xs text-red-600">
-                      {errors.username.message}
+                      {errors.first_name.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label
+                    htmlFor="last_name"
+                    className="mb-1.5 block text-sm font-medium text-slate-700"
+                  >
+                    Last name
+                  </label>
+                  <input
+                    id="last_name"
+                    autoComplete="family-name"
+                    placeholder="Doe"
+                    {...register("last_name")}
+                    className={`w-full rounded-lg border px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
+                      errors.last_name
+                        ? "border-red-300 focus:border-red-400"
+                        : "border-slate-200 focus:border-indigo-400"
+                    }`}
+                  />
+                  {errors.last_name && (
+                    <p className="mt-1.5 text-xs text-red-600">
+                      {errors.last_name.message}
                     </p>
                   )}
                 </div>

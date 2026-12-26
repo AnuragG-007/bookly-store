@@ -74,7 +74,7 @@ class OrderService:
             user=user,
             total_amount=total_amount,
             status=Order.Status.CONFIRMED,
-            payment_status=Order.PaymentStatus.PAID,
+            payment_status=Order.PaymentStatus.UNPAID,
             shipping_address=shipping_address,
             shipping_city=shipping_city,
             shipping_state=shipping_state,

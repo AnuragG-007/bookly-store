@@ -127,8 +127,8 @@ apiClient.interceptors.response.use(
 
     const status = error.response?.status;
     const isAuthEndpoint =
-      originalRequest?.url?.includes("/users/token/") ||
-      originalRequest?.url?.includes("/users/login/");
+      originalRequest?.url?.includes("/auth/refresh/") ||
+      originalRequest?.url?.includes("/auth/login/");
 
     if (status !== 401 || !originalRequest || originalRequest._retry || isAuthEndpoint) {
       return Promise.reject(error);
@@ -162,11 +162,11 @@ apiClient.interceptors.response.use(
 
     try {
       const { data } = await axios.post<TokenResponse>(
-        `${API_BASE_URL}users/token/refresh/`,
+        `${API_BASE_URL}auth/refresh/`,
         { refresh: refreshToken }
       );
 
-      setAccessToken(data.access);
+      setTokens(data);
       processQueue(null, data.access);
 
       originalRequest.headers = {

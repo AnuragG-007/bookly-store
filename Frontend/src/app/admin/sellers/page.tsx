@@ -5,41 +5,20 @@ import { Check, Loader2, TriangleAlert, X } from "lucide-react";
 import apiClient from "@/lib/api/client";
 import { extractResults } from "@/lib/utils/extractResults";
 
-// Not part of the shared Phase 1 types (those only cover the ApplySeller
-// request payload) — this is the admin-facing record shape for a seller
-// application. Confirm field names against your `SellerApplicationSerializer`.
-type SellerApplicationStatus = "PENDING" | "APPROVED" | "REJECTED";
-
 interface SellerApplication {
   id: string;
   store_name: string;
-  applicant_email: string;
+  user_email: string;
   bio?: string;
-  status: SellerApplicationStatus;
-  created_at?: string;
-}
-
-const STATUS_STYLES: Record<SellerApplicationStatus, string> = {
-  PENDING: "bg-amber-50 text-amber-700 ring-amber-200",
-  APPROVED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  REJECTED: "bg-rose-50 text-rose-600 ring-rose-200",
-};
-
-function StatusPill({ status }: { status: SellerApplicationStatus }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${STATUS_STYLES[status]}`}
-    >
-      {status.charAt(0) + status.slice(1).toLowerCase()}
-    </span>
-  );
+  verified: boolean;
+  joined_at?: string;
 }
 
 function useSellerApplications() {
   return useQuery({
     queryKey: ["admin-sellers"],
     queryFn: async () => {
-      const { data } = await apiClient.get("/admin/sellers/");
+      const { data } = await apiClient.get("/admin-panel/sellers/");
       return extractResults<SellerApplication>(data);
     },
   });
@@ -49,23 +28,23 @@ function ApplicationRow({ application }: { application: SellerApplication }) {
   const queryClient = useQueryClient();
 
   const updateStatus = useMutation({
-    mutationFn: (status: SellerApplicationStatus) =>
-      apiClient.patch(`/admin/sellers/${application.id}/`, { status }),
+    mutationFn: () =>
+      apiClient.post(`/admin-panel/sellers/${application.id}/${application.verified ? "reject" : "approve"}/`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-sellers"] });
     },
   });
 
-  const isPending = application.status === "PENDING";
+
 
   return (
     <tr className="transition-colors hover:bg-slate-50">
       <td className="px-4 py-3">
         <p className="font-medium text-slate-900">{application.store_name}</p>
-        {application.created_at && (
+        {application.joined_at && (
           <p className="text-xs text-slate-400">
             Applied{" "}
-            {new Date(application.created_at).toLocaleDateString(undefined, {
+            {new Date(application.joined_at).toLocaleDateString(undefined, {
               month: "short",
               day: "numeric",
               year: "numeric",
@@ -74,44 +53,16 @@ function ApplicationRow({ application }: { application: SellerApplication }) {
         )}
       </td>
       <td className="px-4 py-3 text-slate-600">
-        {application.applicant_email}
+        {application.user_email}
       </td>
       <td className="px-4 py-3">
-        <StatusPill status={application.status} />
+        {application.verified ? "Verified" : "Unverified"}
       </td>
       <td className="px-4 py-3">
-        {isPending ? (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => updateStatus.mutate("APPROVED")}
-              disabled={updateStatus.isPending}
-              className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {updateStatus.isPending &&
-              updateStatus.variables === "APPROVED" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Check className="h-3.5 w-3.5" />
-              )}
-              Approve
-            </button>
-            <button
-              onClick={() => updateStatus.mutate("REJECTED")}
-              disabled={updateStatus.isPending}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {updateStatus.isPending &&
-              updateStatus.variables === "REJECTED" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <X className="h-3.5 w-3.5" />
-              )}
-              Reject
-            </button>
-          </div>
-        ) : (
-          <span className="text-xs text-slate-400">No action needed</span>
-        )}
+        <button className="rounded-md border border-stone-300 px-3 py-2 disabled:opacity-50"
+          onClick={() => updateStatus.mutate()} disabled={updateStatus.isPending}>
+          {updateStatus.isPending ? "Saving…" : application.verified ? "Remove verification" : "Verify seller"}
+        </button>
 
         {updateStatus.isError && (
           <p className="mt-1 text-xs text-rose-600">
@@ -126,7 +77,7 @@ function ApplicationRow({ application }: { application: SellerApplication }) {
 export default function AdminSellerApprovalsPage() {
   const { data: applications, isLoading, isError } = useSellerApplications();
   const pendingCount =
-    applications?.filter((a) => a.status === "PENDING").length ?? 0;
+    applications?.filter((a) => !a.verified).length ?? 0;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">

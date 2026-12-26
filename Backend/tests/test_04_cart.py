@@ -149,3 +149,11 @@ def test_delete_cart_item(customer_client, sample_book):
     delete_res = customer_client.delete(f"/api/v1/cart/items/{item_id}/")
     assert delete_res.status_code == status.HTTP_204_NO_CONTENT
     assert not CartItem.objects.filter(id=item_id).exists()
+
+@pytest.mark.django_db
+def test_cart_quantity_rejects_text_without_modifying_line(customer_client, sample_book):
+    line = customer_client.post("/api/v1/cart/items/", {"book_id": str(sample_book.id), "quantity": 1}, format="json")
+    assert line.status_code == 201
+    response = customer_client.patch(f"/api/v1/cart/items/{line.data['id']}/", {"quantity": "many"}, format="json")
+    assert response.status_code == 400
+    assert customer_client.get("/api/v1/cart/").data["items"][0]["quantity"] == 1

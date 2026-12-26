@@ -1,10 +1,12 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
+from django.db import transaction
 
 from .serializers import (
     RegisterSerializer,
     UserSerializer,
+    UserProfileSerializer,
     SellerRegistrationSerializer,
     SellerProfileSerializer
 )
@@ -31,6 +33,7 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         return self.request.user
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
         user = self.get_object()
         
@@ -41,8 +44,10 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
 
         # Handle nested profile updates (address, city, state, postal_code, country)
         profile_data = request.data.get('profile')
-        if profile_data and isinstance(profile_data, dict):
-            UserService.update_user_profile(user, profile_data)
+        if profile_data is not None:
+            profile_input = UserProfileSerializer(data=profile_data, partial=True)
+            profile_input.is_valid(raise_exception=True)
+            UserService.update_user_profile(user, profile_input.validated_data)
 
         return Response(UserSerializer(user).data, status=status.HTTP_200_OK)
 

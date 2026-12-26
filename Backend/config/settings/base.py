@@ -14,7 +14,10 @@ if not SECRET_KEY:
     if not DEBUG:
         raise ImproperlyConfigured('Set DJANGO_SECRET_KEY when DJANGO_DEBUG is False.')
     SECRET_KEY = get_random_secret_key()
-ALLOWED_HOSTS = ['*']  # Configure properly for production
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+if os.getenv('RENDER_EXTERNAL_HOSTNAME'):
+    ALLOWED_HOSTS.append(os.environ['RENDER_EXTERNAL_HOSTNAME'])
+ALLOWED_HOSTS.extend(host.strip() for host in os.getenv('DJANGO_ALLOWED_HOSTS', '').split(',') if host.strip())
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -108,6 +111,7 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
+    'TOKEN_OBTAIN_SERIALIZER': 'apps.users.serializers.BookHubTokenSerializer',
     'BLACKLIST_AFTER_ROTATION': True,
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
@@ -119,6 +123,10 @@ SPECTACULAR_SETTINGS = {
     'SERVE_INCLUDE_SCHEMA': False,
 }
 
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOWED_ORIGINS = [
+    origin.strip() for origin in os.getenv('CORS_ALLOWED_ORIGINS', '').split(',') if origin.strip()
+]
+if DEBUG:
+    CORS_ALLOWED_ORIGINS.extend(['http://localhost:3000', 'http://127.0.0.1:3000'])
 
-CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_CREDENTIALS = False

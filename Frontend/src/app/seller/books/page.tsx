@@ -12,6 +12,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import { useAuth } from "@/providers/AuthProvider";
 import apiClient from "@/lib/api/client";
 import { extractResults } from "@/lib/utils/extractResults";
 import type { Author, Book, Category, Publisher } from "@/lib/types";
@@ -25,12 +26,13 @@ function nameOf(entity: Category | Author | Publisher | string): string {
 // ---------------------------------------------------------------------------
 
 function useSellerBooks() {
+  const { user } = useAuth();
+  const seller = user?.seller_profile?.id;
   return useQuery({
-    queryKey: ["seller-books"],
+    queryKey: ["seller-books", seller],
+    enabled: Boolean(seller),
     queryFn: async () => {
-      // Assumes a seller-scoped endpoint that returns only this seller's
-      // inventory — confirm the exact path against your DRF urls.py.
-      const { data } = await apiClient.get("/seller/books/");
+      const { data } = await apiClient.get("/books/", { params: { seller } });
       return extractResults<Book>(data);
     },
   });
@@ -40,21 +42,21 @@ function useOptionLists() {
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: async () => {
-      const { data } = await apiClient.get("/categories/");
+      const { data } = await apiClient.get("/books/categories/");
       return extractResults<Category>(data);
     },
   });
   const authors = useQuery({
     queryKey: ["authors"],
     queryFn: async () => {
-      const { data } = await apiClient.get("/authors/");
+      const { data } = await apiClient.get("/books/authors/");
       return extractResults<Author>(data);
     },
   });
   const publishers = useQuery({
     queryKey: ["publishers"],
     queryFn: async () => {
-      const { data } = await apiClient.get("/publishers/");
+      const { data } = await apiClient.get("/books/publishers/");
       return extractResults<Publisher>(data);
     },
   });
@@ -66,18 +68,46 @@ function useOptionLists() {
 // ---------------------------------------------------------------------------
 
 const addBookSchema = z.object({
+  description: z.string().trim().min(1, "Description is required"),
   title: z.string().min(1, "Title is required"),
   isbn: z.string().min(1, "ISBN is required"),
   price: z.coerce.number().min(0, "Must be 0 or more"),
-  rent_price_per_day: z.coerce.number().min(0, "Must be 0 or more"),
+  rental_price: z.coerce.number().min(0, "Must be 0 or more"),
   stock_quantity: z.coerce.number().int().min(0, "Must be 0 or more"),
   sale_available: z.boolean(),
   rent_available: z.boolean(),
   category: z.string().min(1, "Category is required"),
   author: z.string().min(1, "Author is required"),
-  publisher: z.string().optional(),
+  publisher: z.string().min(1, "Publisher is required"),
 });
 type AddBookFormValues = z.infer<typeof addBookSchema>;
+
+function CreateReference({ resource, label, onCreate }: {
+  resource: "authors" | "categories" | "publishers";
+  label: string;
+  onCreate: (id: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const cache = useQueryClient();
+  const create = useMutation({
+    mutationFn: async () => (await apiClient.post<{ id: string }>(`/books/${resource}/`, { name: name.trim() })).data,
+    onSuccess: async record => {
+      await cache.invalidateQueries({ queryKey: [resource] });
+      onCreate(record.id);
+      setName("");
+    },
+  });
+  return <details className="mt-2 text-sm">
+    <summary className="cursor-pointer text-emerald-800">Add a new {label}</summary>
+    <div className="mt-2 flex gap-2">
+      <input aria-label={`New ${label} name`} value={name} onChange={event => setName(event.target.value)}
+        className="min-w-0 flex-1 rounded border p-2" placeholder="Name" />
+      <button type="button" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}
+        className="rounded border px-3 disabled:opacity-50">Add</button>
+    </div>
+    {create.isError && <p role="alert">Could not add this {label}. Check the name and try again.</p>}
+  </details>;
+}
 
 function AddBookPanel({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -86,15 +116,17 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
   const {
     register,
     handleSubmit,
+    setValue,
     watch,
     formState: { errors },
   } = useForm<AddBookFormValues>({
     resolver: zodResolver(addBookSchema),
     defaultValues: {
       title: "",
+      description: "",
       isbn: "",
       price: 0,
-      rent_price_per_day: 0,
+      rental_price: 0,
       stock_quantity: 0,
       sale_available: true,
       rent_available: false,
@@ -106,18 +138,19 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
 
   const createBook = useMutation({
     mutationFn: (values: AddBookFormValues) =>
-      apiClient.post("/seller/books/", {
+      apiClient.post("/books/", {
         title: values.title,
+        description: values.description,
         isbn: values.isbn,
         // DRF DecimalFields expect string-formatted decimals on the wire.
         price: values.price.toFixed(2),
-        rent_price_per_day: values.rent_price_per_day.toFixed(2),
+        rental_price: values.rental_price.toFixed(2),
         stock_quantity: values.stock_quantity,
         sale_available: values.sale_available,
         rent_available: values.rent_available,
-        category: values.category,
-        author: values.author,
-        publisher: values.publisher || undefined,
+        category_id: values.category,
+        author_id: values.author,
+        publisher_id: values.publisher,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["seller-books"] });
@@ -146,6 +179,7 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
           onSubmit={handleSubmit((values) => createBook.mutate(values))}
           className="flex-1 space-y-4 overflow-y-auto px-5 py-5"
         >
+          <label className="block text-sm">Description<textarea required {...register("description")} className="mt-1 block w-full rounded border p-2" /></label>
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
               Title
@@ -204,14 +238,14 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
                 type="number"
                 step="0.01"
                 min={0}
-                {...register("rent_price_per_day")}
+                {...register("rental_price")}
                 className={`w-full rounded-lg border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
-                  errors.rent_price_per_day ? "border-red-300" : "border-slate-200 focus:border-indigo-400"
+                  errors.rental_price ? "border-red-300" : "border-slate-200 focus:border-indigo-400"
                 }`}
               />
-              {errors.rent_price_per_day && (
+              {errors.rental_price && (
                 <p className="mt-1 text-xs text-red-600">
-                  {errors.rent_price_per_day.message}
+                  {errors.rental_price.message}
                 </p>
               )}
             </div>
@@ -277,6 +311,7 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
                 </option>
               ))}
             </select>
+            <CreateReference resource="categories" label="category" onCreate={id => setValue("category", id, { shouldValidate: true })} />
             {errors.category && (
               <p className="mt-1 text-xs text-red-600">{errors.category.message}</p>
             )}
@@ -299,6 +334,7 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
                 </option>
               ))}
             </select>
+            <CreateReference resource="authors" label="author" onCreate={id => setValue("author", id, { shouldValidate: true })} />
             {errors.author && (
               <p className="mt-1 text-xs text-red-600">{errors.author.message}</p>
             )}
@@ -306,20 +342,20 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
 
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              Publisher{" "}
-              <span className="font-normal text-slate-400">(optional)</span>
+              Publisher
             </label>
             <select
-              {...register("publisher")}
+              required {...register("publisher")}
               className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
             >
-              <option value="">No publisher</option>
+              <option value="">Select a publisher</option>
               {publishers.data?.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
             </select>
+            <CreateReference resource="publishers" label="publisher" onCreate={id => setValue("publisher", id, { shouldValidate: true })} />
           </div>
 
           {createBook.isError && (

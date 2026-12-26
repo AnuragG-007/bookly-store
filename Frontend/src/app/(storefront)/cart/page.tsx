@@ -14,7 +14,7 @@ import { useCartStore } from "@/lib/store/useCartStore";
 import { CartItemRow } from "@/components/cart/CartItemRow";
 import type { Cart } from "@/lib/types";
 
-const ESTIMATED_SHIPPING = 4.99;
+const ESTIMATED_SHIPPING = 0;
 
 function useCart() {
   return useQuery({

@@ -79,7 +79,7 @@ function RentalCard({ rental }: { rental: Rental }) {
   const returnBook = useMutation({
     mutationFn: () => apiClient.post(`/rentals/${rental.id}/return/`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rentals"] });
+      queryClient.invalidateQueries();
     },
   });
 
@@ -122,7 +122,7 @@ function RentalCard({ rental }: { rental: Rental }) {
           <div>
             <p className="text-slate-400">Daily rate</p>
             <p className="font-medium text-slate-700">
-              ${Number(rental.book.rent_price_per_day).toFixed(2)}/day
+              ${Number(rental.book.rental_price).toFixed(2)}/day
             </p>
           </div>
           <div>

@@ -23,6 +23,9 @@ class CartService:
         if not book.sale_available:
             raise ValidationError("This book is not available for purchase.")
 
+        if quantity < 1 or quantity > book.stock_quantity:
+            raise ValidationError("Requested quantity exceeds stock or is below one.")
+
         cart_item, created = CartItem.objects.select_for_update().get_or_create(
             cart=cart,
             book=book,

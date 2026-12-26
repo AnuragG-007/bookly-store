@@ -170,3 +170,15 @@ def test_apply_seller_success(customer_client, customer_user):
     seller_profile = SellerProfile.objects.get(user=customer_user)
     assert seller_profile.store_name == "Jane Rare Books"
     assert seller_profile.verified is False
+
+@pytest.mark.django_db
+def test_signed_role_survives_token_refresh(api_client, seller_user):
+    from rest_framework_simplejwt.tokens import AccessToken
+    seller_user.set_password("test-login-password")
+    seller_user.save()
+    login = api_client.post("/api/v1/auth/login/", {"email": seller_user.email, "password": "test-login-password"}, format="json")
+    assert login.status_code == 200
+    assert AccessToken(login.data["access"])["role"] == "SELLER"
+    refreshed = api_client.post("/api/v1/auth/refresh/", {"refresh": login.data["refresh"]}, format="json")
+    assert refreshed.status_code == 200
+    assert AccessToken(refreshed.data["access"])["role"] == "SELLER"

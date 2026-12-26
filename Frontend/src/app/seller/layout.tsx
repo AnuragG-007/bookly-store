@@ -15,7 +15,6 @@ import { useAuth } from "@/providers/AuthProvider";
 const NAV_ITEMS = [
   { href: "/seller/books", label: "Inventory", icon: LayoutGrid },
   { href: "/seller/books?new=1", label: "Add Book", icon: PlusCircle },
-  { href: "/seller/categories", label: "Categories", icon: ListTree },
 ];
 
 export default function SellerLayout({
@@ -77,22 +76,21 @@ export default function SellerLayout({
             <Store className="h-4.5 w-4.5 text-indigo-600" />
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                {user?.store_name ?? "Your store"}
+                {user?.seller_profile?.store_name ?? "Your store"}
               </p>
               <p className="text-xs text-slate-400">Seller dashboard</p>
             </div>
           </div>
 
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
-            {user?.username?.[0]?.toUpperCase() ?? "?"}
+            {user?.first_name?.[0]?.toUpperCase() ?? "?"}
           </span>
         </header>
 
-        {user && user.is_approved === false && (
+        {user && user.seller_profile?.verified === false && (
           <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 sm:px-6">
             <TriangleAlert className="h-4 w-4 shrink-0" />
-            Your seller account is pending approval. Some actions may be
-            limited until an admin approves your store.
+            Your store is awaiting verification. You can manage your inventory here.
           </div>
         )}
 

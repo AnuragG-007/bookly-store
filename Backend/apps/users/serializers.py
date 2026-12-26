@@ -1,9 +1,19 @@
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from django.db import transaction
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from .models import UserProfile, SellerProfile
 
 User = get_user_model()
+
+
+class BookHubTokenSerializer(TokenObtainPairSerializer):
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        token["role"] = user.role
+        return token
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -52,8 +62,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         if role == User.Role.SELLER and not store_name:
             raise serializers.ValidationError({"store_name": "Store name is required when registering as a Seller."})
 
+        if store_name and SellerProfile.objects.filter(store_name=store_name).exists():
+            raise serializers.ValidationError({"store_name": "This store name is already in use."})
+
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         store_name = validated_data.pop('store_name', None)
 

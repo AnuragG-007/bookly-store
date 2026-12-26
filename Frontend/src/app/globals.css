@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 @layer base {
+  :root { --font-inter: system-ui; --font-lora: Georgia; }
   body {
     @apply bg-slate-50 text-slate-900 antialiased;
   }
@@ -23,3 +24,20 @@
     @apply bg-slate-400;
   }
 }
+
+.bookshop { background: #faf6ed; color: #213c30; min-height: 75vh; }
+.shop-hero { background: #173d33; color: #fff5df; padding: clamp(2rem, 6vw, 6rem) max(6vw, calc((100vw - 70rem)/2)); display: flex; justify-content: space-between; align-items: center; gap: 2rem; overflow: hidden; }
+.shop-hero h1 { font: 500 clamp(3.2rem, 7vw, 6.4rem)/.98 Georgia, serif; letter-spacing: -.055em; }
+.shop-hero em { color: #e5bf86; }
+.shop-hero p { max-width: 31rem; line-height: 1.7; margin-top: 1.3rem; color: #e1e9df; }
+.book-stack { display: flex; align-items: end; border-bottom: 9px solid #b48a59; padding: 0 12px; transform: rotate(-4deg); }
+.book-stack i { display: block; width: clamp(1.6rem, 3.6vw, 3.6rem); height: 11rem; background: #cb7655; border: 2px solid #13352d; box-shadow: inset 6px 0 #ffffff22; border-radius: 5px 7px 2px 2px; position: relative; }
+.book-stack i::after { content: ""; position: absolute; inset: 12px 5px; border-block: 4px double #ffe4af; }
+.book-stack i:nth-child(2) { height: 13rem; background: #809d91; }.book-stack i:nth-child(3) { height: 9rem; background: #d5ac68; }.book-stack i:nth-child(4) { height: 12rem; background: #884749; }.book-stack i:last-child { background: #778da0; transform: rotate(-10deg); transform-origin: bottom left; }
+.shop-shelves { max-width: 76rem; margin: auto; padding: 2.5rem clamp(1rem, 4vw, 3rem) 4rem; }
+.shop-shelves h2 { font: 2.35rem Georgia, serif; letter-spacing: -.04em; }
+.catalog-controls { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1.4rem 0 2rem; }
+.catalog-controls select, .search-box { background: #fffdf8; border: 1px solid #c6c7b9; border-radius: .45rem; padding: .6rem; }
+.search-box { display: flex; align-items: center; gap: .7rem; flex: 1 1 18rem; }.search-box input { flex: 1; min-width: 0; background: transparent; }.search-box button { background: #214939; color: white; padding: .35rem .85rem; border-radius: .25rem; }
+.shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 1.4rem; }
+@media (max-width: 640px) { .book-stack { display: none; }.catalog-controls select { flex: 1; } }

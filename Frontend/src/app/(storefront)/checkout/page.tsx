@@ -46,7 +46,7 @@ function OrderSuccessView({ order }: { order: Order }) {
         Order confirmed
       </h1>
       <p className="mt-2 text-sm text-slate-500">
-        Thanks for your order — a confirmation has been sent to your email.
+        Your order has been saved. You can find the receipt in your order history.
       </p>
 
       <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm">
@@ -64,7 +64,7 @@ function OrderSuccessView({ order }: { order: Order }) {
         </div>
         <div className="my-3 h-px bg-slate-100" />
         <div className="flex items-center justify-between text-base font-bold text-slate-900">
-          <span>Total paid</span>
+          <span>Amount due</span>
           <span>${Number(order.total_amount).toFixed(2)}</span>
         </div>
       </div>
@@ -77,10 +77,10 @@ function OrderSuccessView({ order }: { order: Order }) {
           Continue shopping
         </Link>
         <Link
-          href="/rentals"
+          href="/orders"
           className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700"
         >
-          View my rentals
+          View my orders
         </Link>
       </div>
     </div>
@@ -107,7 +107,7 @@ export default function CheckoutPage() {
     onSuccess: ({ data }) => {
       setCompletedOrder(data);
       setCartCount(0);
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      queryClient.invalidateQueries();
     },
   });
 
@@ -116,8 +116,8 @@ export default function CheckoutPage() {
     // strings, so the backend's own optional-field defaults apply.
     const payload: CheckoutPayload = {};
     if (values.shipping_address) payload.shipping_address = values.shipping_address;
-    if (values.city) payload.city = values.city;
-    if (values.postal_code) payload.postal_code = values.postal_code;
+    if (values.city) payload.shipping_city = values.city;
+    if (values.postal_code) payload.shipping_postal_code = values.postal_code;
     checkout.mutate(payload);
   }
 
@@ -126,14 +126,14 @@ export default function CheckoutPage() {
   }
 
   const subtotal = cart ? Number(cart.total_price) : 0;
-  const shipping = subtotal > 0 ? 4.99 : 0;
+  const shipping = 0;
   const total = subtotal + shipping;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
       <h1 className="text-2xl font-bold text-slate-900">Checkout</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Confirm your delivery details to complete your order.
+        Payment is due on delivery. Confirm your delivery details to place your order.
       </p>
 
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_320px]">
@@ -147,9 +147,9 @@ export default function CheckoutPage() {
               className="mb-1.5 block text-sm font-medium text-slate-700"
             >
               Shipping address{" "}
-              <span className="font-normal text-slate-400">(optional)</span>
             </label>
             <input
+              required
               id="shipping_address"
               placeholder="123 Main Street"
               {...register("shipping_address")}
@@ -229,7 +229,7 @@ export default function CheckoutPage() {
                       <span className="text-slate-400">× {item.quantity}</span>
                     </span>
                     <span className="shrink-0 font-medium text-slate-800">
-                      ${Number(item.subtotal).toFixed(2)}
+                      ${(Number(item.book.price) * item.quantity).toFixed(2)}
                     </span>
                   </div>
                 ))}

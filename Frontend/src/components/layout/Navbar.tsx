@@ -7,7 +7,6 @@ import {
   ChevronDown,
   LogOut,
   Menu,
-  Search,
   ShoppingCart,
   User as UserIcon,
   X,
@@ -18,6 +17,7 @@ import { useCartStore } from "@/lib/store/useCartStore";
 const NAV_LINKS = [
   { href: "/books", label: "Catalog" },
   { href: "/rentals", label: "Rentals" },
+  { href: "/orders", label: "Orders" },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -78,7 +78,7 @@ function UserMenu() {
     );
   }
 
-  const initial = user.username?.[0]?.toUpperCase() ?? "?";
+  const initial = user.first_name?.[0]?.toUpperCase() ?? "?";
 
   return (
     <div className="relative" ref={menuRef}>
@@ -107,11 +107,11 @@ function UserMenu() {
       >
         <div className="px-3 py-2.5">
           <p className="truncate text-sm font-semibold text-slate-900">
-            {user.username}
+            {user.first_name}
           </p>
           <p className="truncate text-xs text-slate-500">{user.email}</p>
           <div className="mt-2">
-            <RoleBadge role={user.role} isApproved={user.is_approved} />
+            <RoleBadge role={user.role} isApproved={user.seller_profile?.verified} />
           </div>
         </div>
         <div className="my-1 h-px bg-slate-100" />
@@ -125,14 +125,6 @@ function UserMenu() {
             {user.role === "ADMIN" ? "Admin dashboard" : "Seller dashboard"}
           </Link>
         )}
-        <Link
-          href="/profile"
-          onClick={() => setIsOpen(false)}
-          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-50"
-        >
-          <UserIcon className="h-4 w-4 text-slate-400" />
-          View profile
-        </Link>
         <button
           onClick={() => {
             setIsOpen(false);
@@ -150,11 +142,11 @@ function UserMenu() {
 
 function CartButton() {
   const cartCount = useCartStore((s) => s.cartCount);
-  const toggleCart = useCartStore((s) => s.toggleCart);
+
 
   return (
-    <button
-      onClick={toggleCart}
+    <Link
+      href="/cart"
       className="relative flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
       aria-label={`Cart, ${cartCount} item${cartCount === 1 ? "" : "s"}`}
     >
@@ -164,7 +156,7 @@ function CartButton() {
           {cartCount > 99 ? "99+" : cartCount}
         </span>
       )}
-    </button>
+    </Link>
   );
 }
 
@@ -195,13 +187,7 @@ export function Navbar() {
           ))}
         </nav>
 
-        <button
-          className="hidden flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-400 transition-colors hover:border-slate-300 hover:bg-white md:flex md:max-w-sm"
-          aria-label="Search books"
-        >
-          <Search className="h-4 w-4" />
-          Search titles, authors, ISBN…
-        </button>
+
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <CartButton />
@@ -229,10 +215,7 @@ export function Navbar() {
         }`}
       >
         <div className="space-y-1 px-4 py-3">
-          <button className="flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-400">
-            <Search className="h-4 w-4" />
-            Search titles, authors, ISBN…
-          </button>
+
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}

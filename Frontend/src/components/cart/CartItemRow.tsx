@@ -84,7 +84,7 @@ export function CartItemRow({ item }: { item: CartItem }) {
       </div>
 
       <p className="w-20 shrink-0 text-right text-sm font-semibold text-slate-900">
-        ${Number(item.subtotal).toFixed(2)}
+        ${(Number(item.book.price) * item.quantity).toFixed(2)}
       </p>
 
       <button

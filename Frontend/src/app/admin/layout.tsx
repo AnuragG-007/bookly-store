@@ -99,12 +99,12 @@ export default function AdminLayout({
               Admin dashboard
             </p>
             <p className="text-xs text-slate-400">
-              Signed in as {user?.username ?? "admin"}
+              Signed in as {user?.first_name ?? "admin"}
             </p>
           </div>
 
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white">
-            {user?.username?.[0]?.toUpperCase() ?? "A"}
+            {user?.first_name?.[0]?.toUpperCase() ?? "A"}
           </span>
         </header>
 

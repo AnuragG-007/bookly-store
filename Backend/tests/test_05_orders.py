@@ -45,6 +45,7 @@ def test_checkout_success_creates_order(customer_client, sample_book):
     
     # Assert Order structure
     order_id = response.data["id"]
+    assert response.data["payment_status"] == "UNPAID"
     assert response.data["user_email"] == "customer@example.com"
     assert Decimal(str(response.data["total_amount"])) == Decimal("50.00")
     

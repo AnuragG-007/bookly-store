@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Check, Loader2, Plus } from "lucide-react";
 import { AxiosError } from "axios";
 import apiClient from "@/lib/api/client";
@@ -36,6 +36,7 @@ interface BookCardProps {
 }
 
 export function BookCard({ book }: BookCardProps) {
+  const cache = useQueryClient();
   const [justAdded, setJustAdded] = useState(false);
   const incrementCartCount = useCartStore((s) => s.incrementCartCount);
 
@@ -44,8 +45,9 @@ export function BookCard({ book }: BookCardProps) {
 
   const quickAdd = useMutation({
     mutationFn: () =>
-      apiClient.post("/cart/add/", { book_id: book.id, quantity: 1 }),
+      apiClient.post("/cart/items/", { book_id: book.id, quantity: 1 }),
     onSuccess: () => {
+      cache.invalidateQueries({ queryKey: ["cart"] });
       incrementCartCount(1);
       setJustAdded(true);
       setTimeout(() => setJustAdded(false), 1800);
@@ -67,7 +69,7 @@ export function BookCard({ book }: BookCardProps) {
             book.id
           )}`}
         >
-          <BookOpen className="h-10 w-10 text-white/30" />
+          {book.cover_image ? <img src={book.cover_image} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" /> : <BookOpen className="h-10 w-10 text-white/30" />}
           <span className="absolute inset-x-3 bottom-3 line-clamp-2 text-center font-serif text-sm font-semibold leading-snug text-white drop-shadow">
             {book.title}
           </span>
@@ -120,7 +122,7 @@ export function BookCard({ book }: BookCardProps) {
             )}
             {book.rent_available && (
               <p className="text-xs text-slate-500">
-                ${Number(book.rent_price_per_day).toFixed(2)}/day
+                ${Number(book.rental_price).toFixed(2)}/day
               </p>
             )}
           </div>
