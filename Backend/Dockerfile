@@ -21,6 +21,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Step 6: Copy source code
 COPY . /app/
 
-# Step 7: Expose port & Entry Point
+# Apply migrations at startup, when the database credentials are available.
 EXPOSE 8000
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "config.wsgi:application"]
+CMD ["/bin/sh", "-c", "python manage.py migrate --noinput && exec gunicorn --bind \"0.0.0.0:${PORT:-8000}\" config.wsgi:application"]
