@@ -237,6 +237,12 @@ Open [localhost:3000](http://localhost:3000). Use `NEXT_PUBLIC_API_BASE_URL` in 
 
 When deploying to Render and Vercel, set `CORS_ALLOWED_ORIGINS` on the backend to the exact HTTPS origin of the frontend (for example, `https://your-shop.vercel.app`, without a trailing slash). Redeploy after changing it. Render’s assigned hostname is picked up automatically; set `DJANGO_ALLOWED_HOSTS` for additional API domains. Both settings support comma-separated values.
 
+### Sample catalog and local role accounts
+
+From `Backend`, run `python manage.py seed_demo` to add ten sample listings to the configured database. The command preserves existing listings, prices, and stock. The sample seller starts without login access.
+
+For a local SQLite demo with `DJANGO_DEBUG=True`, append `--credentials-file ../.env.bookhub-demo-logins.json`. The command creates separate customer, seller, and application-admin accounts and writes generated passwords to a new, Git-ignored file. For a hosted storefront, add `--storefront-users` to create only customer and seller logins.
+
 ## Testing
 
 From `Backend`, run with the virtual environment active:

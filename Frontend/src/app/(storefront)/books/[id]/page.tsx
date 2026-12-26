@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BookOpen,
   CalendarClock,
   Check,
   ChevronLeft,
@@ -17,6 +16,7 @@ import {
 import Link from "next/link";
 import apiClient from "@/lib/api/client";
 import { useCartStore } from "@/lib/store/useCartStore";
+import { BookCover } from "@/components/books/BookCover";
 import { RentalModal } from "@/components/books/RentalModal";
 import type { Author, Book, Category, Publisher } from "@/lib/types";
 
@@ -241,9 +241,7 @@ export default function BookDetailPage() {
         {/* Meta panel */}
         <div>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-[220px_1fr]">
-            <div className="flex aspect-[3/4] items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-sm">
-              {book.cover_image ? <img src={book.cover_image} alt={book.title} className="h-full w-full rounded-xl object-cover" /> : <BookOpen className="h-12 w-12 text-white/30" />}
-            </div>
+            <div className="shop-detail-cover"><BookCover book={book} /></div>
 
             <div>
               {categoryName && (
