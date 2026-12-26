@@ -102,7 +102,7 @@ function UserMenu() {
         className={`absolute right-0 mt-2 w-60 origin-top-right rounded-xl border border-slate-200 bg-white p-1.5 shadow-md transition-all duration-150 ${
           isOpen
             ? "scale-100 opacity-100"
-            : "pointer-events-none scale-95 opacity-0"
+            : "invisible pointer-events-none scale-95 opacity-0"
         }`}
       >
         <div className="px-3 py-2.5">
@@ -199,6 +199,8 @@ export function Navbar() {
             onClick={() => setIsMobileMenuOpen((v) => !v)}
             className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 md:hidden"
             aria-label="Toggle menu"
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="mobile-navigation"
           >
             {isMobileMenuOpen ? (
               <X className="h-5 w-5" />
@@ -211,8 +213,9 @@ export function Navbar() {
 
       {/* Mobile menu */}
       <div
+        id="mobile-navigation"
         className={`overflow-hidden border-t border-slate-100 bg-white transition-all duration-200 md:hidden ${
-          isMobileMenuOpen ? "max-h-96" : "max-h-0 border-t-0"
+          isMobileMenuOpen ? "max-h-96" : "invisible max-h-0 border-t-0"
         }`}
       >
         <div className="space-y-1 px-4 py-3">
