@@ -13,6 +13,8 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
+import { EditInventory } from "@/components/books/EditInventory";
+import { apiErrorMessage } from "@/lib/api/errors";
 import apiClient from "@/lib/api/client";
 import { extractResults } from "@/lib/utils/extractResults";
 import type { Author, Book, Category, Publisher } from "@/lib/types";
@@ -154,6 +156,7 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["seller-books"] });
+      queryClient.invalidateQueries({ queryKey: ["books"] });
       onClose();
     },
   });
@@ -361,7 +364,7 @@ function AddBookPanel({ onClose }: { onClose: () => void }) {
           {createBook.isError && (
             <div className="flex items-center gap-2 rounded-lg bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
               <TriangleAlert className="h-4 w-4 shrink-0" />
-              Couldn't save this book. Check the fields and try again.
+              {apiErrorMessage(createBook.error, "Couldn’t save this book. Check the fields and try again.")}
             </div>
           )}
         </form>
@@ -434,7 +437,7 @@ export default function SellerInventoryPage() {
         </button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {isLoading && (
           <div className="flex items-center gap-2 p-6 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -470,6 +473,7 @@ export default function SellerInventoryPage() {
                 <th className="px-4 py-3 font-medium">Price</th>
                 <th className="px-4 py-3 font-medium">Stock</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -493,6 +497,7 @@ export default function SellerInventoryPage() {
                   <td className="px-4 py-3">
                     <StatusPills book={book} />
                   </td>
+                  <td className="px-4 py-3 align-top"><EditInventory book={book} /></td>
                 </tr>
               ))}
             </tbody>

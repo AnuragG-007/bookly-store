@@ -133,8 +133,7 @@ def test_get_rental_detail(customer_client, sample_book):
 # 3. Rental Return / Action Tests
 
 @pytest.mark.django_db
-def test_return_rented_book(customer_client, sample_book):
-    """Tests endpoint action to return a rented book."""
+def test_return_needs_seller_confirmation_and_restocks_once(customer_client, seller_user, sample_book):
     sample_book.rent_available = True
     sample_book.stock_quantity = 5
     sample_book.save()
@@ -148,4 +147,21 @@ def test_return_rented_book(customer_client, sample_book):
 
     response = customer_client.post(f"/api/v1/rentals/{rental_id}/return/", format="json")
     assert response.status_code == status.HTTP_200_OK
-    assert response.data["returned_at"] is not None
+    assert response.data["return_requested_at"] is not None
+    assert response.data["returned_at"] is None
+    sample_book.refresh_from_db()
+    assert sample_book.stock_quantity == 4
+
+    confirm_url = f"/api/v1/rentals/{rental_id}/confirm-return/"
+    denied = customer_client.post(confirm_url, format="json")
+    assert denied.status_code == status.HTTP_404_NOT_FOUND
+    customer_client.force_authenticate(user=seller_user)
+    queue = customer_client.get("/api/v1/rentals/store/")
+    assert [rental["id"] for rental in queue.data] == [rental_id]
+    for _ in range(2):
+        receipt = customer_client.post(confirm_url, format="json")
+        assert receipt.status_code == status.HTTP_200_OK
+        assert receipt.data["returned_at"] is not None
+    assert customer_client.get("/api/v1/rentals/store/").data == []
+    sample_book.refresh_from_db()
+    assert sample_book.stock_quantity == 5

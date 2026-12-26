@@ -15,7 +15,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import apiClient from "@/lib/api/client";
-import { useCartStore } from "@/lib/store/useCartStore";
+import { AccountPrompt } from "@/components/auth/AccountPrompt";
+import { apiErrorMessage } from "@/lib/api/errors";
+import { useAuth } from "@/providers/AuthProvider";
 import { BookCover } from "@/components/books/BookCover";
 import { RentalModal } from "@/components/books/RentalModal";
 import type { Author, Book, Category, Publisher } from "@/lib/types";
@@ -33,8 +35,7 @@ function nameOf(
 
 function PurchaseCard({ book }: { book: Book }) {
   const [quantity, setQuantity] = useState(1);
-  const [justAdded, setJustAdded] = useState(false);
-  const incrementCartCount = useCartStore((s) => s.incrementCartCount);
+  const { isLoading, isAuthenticated } = useAuth();
   const cache = useQueryClient();
 
   const inStock = book.stock_quantity > 0;
@@ -44,12 +45,11 @@ function PurchaseCard({ book }: { book: Book }) {
     mutationFn: () =>
       apiClient.post("/cart/items/", { book_id: book.id, quantity }),
     onSuccess: () => {
-      incrementCartCount(quantity);
-      setJustAdded(true);
       cache.invalidateQueries({ queryKey: ["cart"] });
-      setTimeout(() => setJustAdded(false), 2000);
     },
   });
+
+  const justAdded = addToCart.isSuccess;
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -69,7 +69,8 @@ function PurchaseCard({ book }: { book: Book }) {
               : "Currently out of stock"}
           </p>
 
-          <div className="mt-4 flex items-center gap-3">
+          {canPurchase && !isLoading && !isAuthenticated && <AccountPrompt action="buy this book" />}
+          {canPurchase && isAuthenticated && <div className="mt-4 flex items-center gap-3">
             <div className="flex items-center rounded-lg border border-slate-200">
               <button
                 type="button"
@@ -114,11 +115,12 @@ function PurchaseCard({ book }: { book: Book }) {
               )}
               {justAdded ? "Added to cart" : "Add to Cart"}
             </button>
-          </div>
+          </div>}
 
+          {justAdded && <Link className="mt-3 inline-block text-sm font-semibold text-emerald-900 underline" href="/cart">View cart</Link>}
           {addToCart.isError && (
-            <p className="mt-2 text-xs text-rose-600">
-              Couldn't add to cart. Please try again.
+            <p className="mt-2 text-xs text-rose-600" role="alert">
+              {apiErrorMessage(addToCart.error, "Couldn’t add this book to your cart. Try again.")}
             </p>
           )}
         </>
@@ -137,6 +139,7 @@ function PurchaseCard({ book }: { book: Book }) {
 
 function RentalCard({ book }: { book: Book }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const { isLoading, isAuthenticated } = useAuth();
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -152,17 +155,18 @@ function RentalCard({ book }: { book: Book }) {
             <span className="text-base font-medium text-slate-400"> / day</span>
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Rent for anywhere from 1 to 180 days.
+            {book.stock_quantity > 0 ? "Rent for 1 to 180 days." : "Currently out of stock"}
           </p>
 
-          <button
+          {book.stock_quantity > 0 && !isLoading && !isAuthenticated && <AccountPrompt action="rent this book" />}
+          {book.stock_quantity > 0 && isAuthenticated && <button
             onClick={() => setIsModalOpen(true)}
             disabled={book.stock_quantity === 0}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <CalendarClock className="h-4 w-4" />
             Rent This Book
-          </button>
+          </button>}
         </>
       ) : (
         <p className="mt-3 text-sm text-slate-500">
@@ -170,7 +174,7 @@ function RentalCard({ book }: { book: Book }) {
         </p>
       )}
 
-      {isModalOpen && (
+      {isModalOpen && isAuthenticated && (
         <RentalModal book={book} onClose={() => setIsModalOpen(false)} />
       )}
     </div>

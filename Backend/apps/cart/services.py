@@ -13,7 +13,7 @@ class CartService:
     @staticmethod
     @transaction.atomic
     def add_item_to_cart(user, book_id: str, quantity: int = 1) -> CartItem:
-        cart = CartService.get_or_create_cart(user)
+        cart, _ = Cart.objects.select_for_update().get_or_create(user=user)
 
         try:
             book = Book.objects.select_for_update().get(id=book_id)
@@ -47,13 +47,13 @@ class CartService:
         if quantity <= 0:
             raise ValidationError("Quantity must be at least 1.")
 
-        try:
-            cart_item = CartItem.objects.select_for_update().get(id=item_id, cart__user=user)
-        except CartItem.DoesNotExist:
-            raise NotFound("Cart item not found.")
+        cart_item = CartService.get_locked_cart_item(user, item_id)
 
-        if cart_item.book.stock_quantity < quantity:
-            raise ValidationError(f"Requested quantity exceeds available stock ({cart_item.book.stock_quantity}).")
+        book = Book.objects.select_for_update().get(pk=cart_item.book_id)
+        if not book.sale_available:
+            raise ValidationError("This book is no longer available for purchase.")
+        if book.stock_quantity < quantity:
+            raise ValidationError(f"Requested quantity exceeds available stock ({book.stock_quantity}).")
 
         cart_item.quantity = quantity
         cart_item.save(update_fields=['quantity'])
@@ -62,8 +62,12 @@ class CartService:
     @staticmethod
     @transaction.atomic
     def remove_item_from_cart(user, item_id: str):
+        CartService.get_locked_cart_item(user, item_id).delete()
+
+    @staticmethod
+    def get_locked_cart_item(user, item_id: str) -> CartItem:
         try:
-            cart_item = CartItem.objects.get(id=item_id, cart__user=user)
-            cart_item.delete()
-        except CartItem.DoesNotExist:
+            cart = Cart.objects.select_for_update().get(user=user)
+            return cart.items.select_for_update().get(id=item_id)
+        except (Cart.DoesNotExist, CartItem.DoesNotExist):
             raise NotFound("Cart item not found.")

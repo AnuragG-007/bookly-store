@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import Link from "next/link";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,8 +27,7 @@ interface RentalModalProps {
 
 export function RentalModal({ book, onClose }: RentalModalProps) {
   const cache = useQueryClient();
-  const router = useRouter();
-  const [isSuccess, setIsSuccess] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
 
   const {
     register,
@@ -51,35 +51,34 @@ export function RentalModal({ book, onClose }: RentalModalProps) {
       }),
     onSuccess: () => {
       cache.invalidateQueries();
-      setIsSuccess(true);
-      setTimeout(() => router.push("/rentals"), 1400);
+
     },
   });
 
   useEffect(() => {
-    function handleEsc(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", handleEsc);
-    return () => document.removeEventListener("keydown", handleEsc);
-  }, [onClose]);
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-md">
-        {isSuccess ? (
+    <dialog ref={dialog} aria-labelledby="rental-dialog-title"
+      onCancel={event => { event.preventDefault(); if (!createRental.isPending) onClose(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-md backdrop:bg-slate-900/50">
+        {createRental.isSuccess ? (
           <div className="flex flex-col items-center gap-3 py-4 text-center">
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
               <Check className="h-6 w-6" />
             </span>
-            <p className="font-semibold text-slate-900">Rental confirmed</p>
-            <p className="text-sm text-slate-500">Taking you to your rentals…</p>
+            <h2 id="rental-dialog-title" className="font-semibold text-slate-900">Rental confirmed</h2>
+            <Link className="rounded bg-emerald-950 px-4 py-2 text-sm text-white" href="/rentals">View my rentals</Link>
+            <button className="text-sm underline" onClick={onClose}>Continue browsing</button>
           </div>
         ) : (
           <>
             <div className="mb-4 flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 id="rental-dialog-title" className="text-lg font-bold text-slate-900">
                   Rent this book
                 </h2>
                 <p className="mt-0.5 line-clamp-1 text-sm text-slate-500">
@@ -88,6 +87,7 @@ export function RentalModal({ book, onClose }: RentalModalProps) {
               </div>
               <button
                 onClick={onClose}
+                disabled={createRental.isPending}
                 className="rounded-full p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
                 aria-label="Close"
               >
@@ -139,7 +139,7 @@ export function RentalModal({ book, onClose }: RentalModalProps) {
               {createRental.isError && (
                 <div className="flex items-center gap-2 rounded-lg bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
                   <TriangleAlert className="h-4 w-4 shrink-0" />
-                  Couldn't create the rental. Please try again.
+                  {apiErrorMessage(createRental.error, "Couldn’t reserve this book. Try again.")}
                 </div>
               )}
 
@@ -156,8 +156,7 @@ export function RentalModal({ book, onClose }: RentalModalProps) {
             </form>
           </>
         )}
-      </div>
-    </div>
+    </dialog>
   );
 }
 

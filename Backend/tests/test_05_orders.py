@@ -1,7 +1,23 @@
 import pytest
+from uuid import uuid4
 from decimal import Decimal
 from rest_framework import status
 from apps.orders.models import Order, OrderItem
+
+
+@pytest.mark.django_db
+def test_checkout_retry_returns_original_order_and_keeps_new_cart(customer_client, sample_book):
+    item = {"book_id": str(sample_book.pk), "quantity": 1}
+    checkout = {"checkout_key": str(uuid4()), "shipping_address": "123 Main St"}
+    assert customer_client.post("/api/v1/cart/items/", item, format="json").status_code == 201
+    first = customer_client.post("/api/v1/orders/checkout/", checkout, format="json")
+    assert first.status_code == 201
+    assert customer_client.post("/api/v1/cart/items/", item, format="json").status_code == 201
+    replay = customer_client.post("/api/v1/orders/checkout/", checkout, format="json")
+    assert replay.status_code == 201
+    assert first.data["id"] == replay.data["id"]
+    assert Order.objects.count() == 1
+    assert customer_client.get("/api/v1/cart/").data["total_items"] == 1
 
 
 # 1. Checkout Workflow Tests (/api/v1/orders/checkout/)

@@ -69,17 +69,13 @@ class BookService:
         if not hasattr(user, 'seller_profile') or book.seller != user.seller_profile:
             raise PermissionDenied("You do not have permission to update this book.")
 
-        if 'category_id' in validated_data:
-            cat_id = validated_data.pop('category_id')
-            book.category = Category.objects.get(id=cat_id)
+        expected_stock = validated_data.pop('expected_stock_quantity', None)
+        if expected_stock is not None and expected_stock != book.stock_quantity:
+            raise ValidationError({"stock_quantity": "Stock changed since you opened this listing. Reopen the listing to review the current quantity."})
 
-        if 'author_id' in validated_data:
-            auth_id = validated_data.pop('author_id')
-            book.author = Author.objects.get(id=auth_id)
-
-        if 'publisher_id' in validated_data:
-            pub_id = validated_data.pop('publisher_id')
-            book.publisher = Publisher.objects.get(id=pub_id)
+        for field, model in (('category_id', Category), ('author_id', Author), ('publisher_id', Publisher)):
+            if field in validated_data and not model.objects.filter(pk=validated_data[field]).exists():
+                raise ValidationError({field: "This record no longer exists."})
 
         for attr, value in validated_data.items():
             setattr(book, attr, value)
@@ -91,13 +87,17 @@ class BookService:
     @transaction.atomic
     def delete_book(user, book_id: str):
         try:
-            book = Book.objects.get(id=book_id)
+            book = Book.objects.select_for_update().get(id=book_id)
         except Book.DoesNotExist:
             raise NotFound("Book not found.")
 
         if not hasattr(user, 'seller_profile') or book.seller != user.seller_profile:
             raise PermissionDenied("You do not have permission to delete this book.")
 
+        if book.rentals.exists():
+            raise ValidationError("This listing has rental history. Turn off sale and rental availability to delist it.")
+        if book.cartitem_set.exists() or book.orderitem_set.exists():
+            raise ValidationError("This listing is in a cart or order. Turn off sale and rental availability to delist it.")
         book.delete()
 
 

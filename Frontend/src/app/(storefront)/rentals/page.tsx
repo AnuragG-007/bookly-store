@@ -1,5 +1,7 @@
 "use client";
 
+import { RequireAccount } from "@/components/auth/AccountPrompt";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -11,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import apiClient from "@/lib/api/client";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { extractResults } from "@/lib/utils/extractResults";
 import type { Author, Rental } from "@/lib/types";
 
@@ -74,7 +77,8 @@ function useRentals() {
 function RentalCard({ rental }: { rental: Rental }) {
   const queryClient = useQueryClient();
 
-  const canReturn = rental.status === "ACTIVE" || rental.status === "OVERDUE";
+  const pendingReturn = Boolean(rental.return_requested_at && !rental.returned_at);
+  const canReturn = !pendingReturn && (rental.status === "ACTIVE" || rental.status === "OVERDUE");
 
   const returnBook = useMutation({
     mutationFn: () => apiClient.post(`/rentals/${rental.id}/return/`),
@@ -100,7 +104,7 @@ function RentalCard({ rental }: { rental: Rental }) {
           >
             {rental.book.title}
           </Link>
-          <StatusBadge status={rental.status} />
+          <StatusBadge status={pendingReturn ? "Return requested" : rental.status} />
         </div>
         <p className="mt-0.5 text-xs text-slate-500">
           {nameOf(rental.book.author)}
@@ -120,12 +124,6 @@ function RentalCard({ rental }: { rental: Rental }) {
             </p>
           </div>
           <div>
-            <p className="text-slate-400">Daily rate</p>
-            <p className="font-medium text-slate-700">
-              ${Number(rental.book.rental_price).toFixed(2)}/day
-            </p>
-          </div>
-          <div>
             <p className="text-slate-400">Total fee</p>
             <p className="font-medium text-slate-700">
               ${Number(rental.rental_fee).toFixed(2)}
@@ -139,6 +137,7 @@ function RentalCard({ rental }: { rental: Rental }) {
             Returned {formatDate(rental.returned_at)}
           </p>
         )}
+        {pendingReturn && <p className="mt-2 text-sm text-slate-600">Waiting for the seller to confirm they received the book.</p>}
       </div>
 
       {canReturn && (
@@ -152,13 +151,13 @@ function RentalCard({ rental }: { rental: Rental }) {
           ) : (
             <Undo2 className="h-4 w-4" />
           )}
-          {returnBook.isPending ? "Returning…" : "Return Book"}
+          {returnBook.isPending ? "Requesting…" : "Request return"}
         </button>
       )}
 
       {returnBook.isError && (
-        <p className="text-xs text-rose-600 sm:hidden">
-          Couldn't return this book. Try again.
+        <p className="text-xs text-rose-600" role="alert">
+          {apiErrorMessage(returnBook.error, "Couldn’t request this return. Try again.")}
         </p>
       )}
     </div>
@@ -166,6 +165,10 @@ function RentalCard({ rental }: { rental: Rental }) {
 }
 
 export default function RentalsPage() {
+  return <RequireAccount action="view your rentals"><RentalsContent /></RequireAccount>;
+}
+
+function RentalsContent() {
   const { data: rentals, isLoading, isError } = useRentals();
 
   return (

@@ -42,26 +42,39 @@ class RentalService:
 
     @staticmethod
     @transaction.atomic
-    def process_return(rental_id: str, user=None) -> Rental:
+    def request_return(rental_id, user) -> Rental:
         try:
-            queryset = Rental.objects.select_for_update().select_related('book')
-            if user and not (user.is_staff or getattr(user, 'role', None) == 'ADMIN'):
-                queryset = queryset.filter(user=user)
+            rental = Rental.objects.select_for_update().get(id=rental_id, user=user)
+        except Rental.DoesNotExist:
+            raise NotFound("Rental record not found.")
+        if not rental.returned_at and not rental.return_requested_at:
+            rental.return_requested_at = timezone.now()
+            rental.save(update_fields=["return_requested_at", "updated_at"])
+        return rental
+
+    @staticmethod
+    @transaction.atomic
+    def confirm_return(rental_id, user) -> Rental:
+        queryset = Rental.objects.select_for_update(of=("self",))
+        if not (user.is_staff or user.role == 'ADMIN'):
+            queryset = queryset.filter(book__seller__user=user)
+        try:
             rental = queryset.get(id=rental_id)
         except Rental.DoesNotExist:
             raise NotFound("Rental record not found.")
 
         if rental.status == Rental.Status.RETURNED:
-            raise ValidationError("This rental has already been returned.")
+            return rental
+        if not rental.return_requested_at:
+            raise ValidationError("The customer must request a return first.")
 
-        # Restore inventory
-        book = rental.book
+        book = Book.objects.select_for_update().get(pk=rental.book_id)
         book.stock_quantity += 1
         book.save(update_fields=['stock_quantity'])
 
         rental.returned_at = timezone.now()
         rental.status = Rental.Status.RETURNED
-        rental.save(update_fields=['returned_at', 'status'])
+        rental.save(update_fields=['returned_at', 'status', 'updated_at'])
 
         return rental
 

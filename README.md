@@ -115,7 +115,7 @@ erDiagram
 ### Rental and return
 
 1. `POST /api/v1/rentals/` locks the book row on PostgreSQL, checks rental availability, and decrements stock by one inside a transaction. The service saves the due date and fee, calculated as daily rate × days.
-2. `POST /api/v1/rentals/{rental_id}/return/` locks the rental with its related book, checks access and return status, restores stock, and records the return timestamp. A repeated return is rejected.
+2. The customer requests a return at `POST /api/v1/rentals/{rental_id}/return/`. The seller confirms receipt in the rental returns dashboard. Confirmation restores stock once and records the return timestamp.
 3. Rental reads mark active rentals past their due date as overdue.
 
 > **Shared-stock example.** Starting with 8 copies, buying 2 leaves 6. Renting 1 leaves 5. Returning that rental restores the count to 6.
@@ -166,7 +166,9 @@ Local base URL is `http://127.0.0.1:8000/api/v1`. All paths below include the tr
 | GET | `/orders/`, `/orders/{order_id}/` | Read order history or an individual order |
 | GET, POST | `/rentals/` | List rentals or create one with a book ID and duration |
 | GET | `/rentals/{rental_id}/` | Read a rental, including status, due date, and fee |
-| POST | `/rentals/{rental_id}/return/` | Record a return and add a copy back to stock |
+| POST | `/rentals/{rental_id}/return/` | Request a return without changing stock |
+| GET | `/rentals/store/` | List return requests for the signed-in seller or administrator |
+| POST | `/rentals/{rental_id}/confirm-return/` | Confirm receipt and add the copy back to stock |
 | GET | `/admin-panel/sellers/` | List seller profiles as an administrator |
 | GET, PATCH, DELETE | `/admin-panel/sellers/{seller_id}/` | Inspect, edit, or delete a seller profile as an administrator |
 | POST | `/admin-panel/sellers/{seller_id}/approve/`, `/admin-panel/sellers/{seller_id}/reject/` | Update seller verification |
@@ -206,7 +208,7 @@ curl -fsS -X POST "$API/rentals/$RENTAL_ID/return/" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Checkout returns an order with line prices and a total. Rental creation returns the rental ID, fee, due date, and `ACTIVE` status. Returning the rental changes its status to `RETURNED` and restores one copy. Run `GET /books/{book_id}/` before and after these steps to observe the inventory changes.
+Checkout returns an order with line prices and a total. Rental creation returns the rental ID, fee, due date, and `ACTIVE` status. After requesting a return, the seller can confirm receipt from their dashboard. Confirmation changes the status to `RETURNED` and restores one copy. Run `GET /books/{book_id}/` before and after these steps to observe the inventory changes.
 
 ## Quick start
 
@@ -258,6 +260,6 @@ The [56 backend tests](Backend/tests) cover account setup, authentication, selle
 - **Storefront.** Search by title, author, or ISBN, filter purchase and rental listings, and view order history. The seller workspace can create catalog metadata while adding a listing.
 - **Payments.** Checkout records an unpaid order with payment due on delivery. Online payment processing and delivery reconciliation require additional integrations.
 - **Security hardening.** The current frontend stores JWTs in localStorage and mirrors the access token in a JavaScript-readable cookie. For a production deployment, use a deliberate token/session strategy, restrict CORS, use HTTPS, and add rate limits and security regression tests. Seller verification is a review state, not a prerequisite for all listing writes.
-- **Concurrency verification.** PostgreSQL is configured for local runs. Parallel last-copy checkout and rental tests on PostgreSQL, plus an idempotency key for checkout retries, are the next steps for validating this workflow under contention.
+- **Concurrency verification.** PostgreSQL is configured for local runs. Checkout retries with the same key return the original order. Parallel last-copy checkout and rental tests on PostgreSQL are still needed to validate this workflow under contention.
 
 - **Product roadmap.** Add payment provider integration, dedicated order management and inventory contention tests, exercise the deployed storefront end to end, and introduce operational metrics.

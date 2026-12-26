@@ -184,3 +184,19 @@ def test_delete_book(seller_client, sample_book):
     response = seller_client.delete(f"/api/v1/books/{sample_book.id}/")
     assert response.status_code == status.HTTP_204_NO_CONTENT
     assert not Book.objects.filter(id=sample_book.id).exists()
+
+
+@pytest.mark.django_db
+def test_seller_cannot_overwrite_changed_stock_or_delete_rental_history(seller_client, sample_book, active_rental):
+    url = f"/api/v1/books/{sample_book.id}/"
+    original_stock = sample_book.stock_quantity
+    response = seller_client.patch(
+        url,
+        data={"stock_quantity": original_stock + 2, "expected_stock_quantity": original_stock + 1},
+        format="json",
+    )
+    assert response.status_code == 400
+    sample_book.refresh_from_db()
+    assert sample_book.stock_quantity == original_stock
+    assert seller_client.delete(url).status_code == 400
+    assert Book.objects.filter(pk=sample_book.pk).exists()

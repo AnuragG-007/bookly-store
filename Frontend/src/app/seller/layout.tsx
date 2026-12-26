@@ -5,8 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BookOpen,
   LayoutGrid,
-  ListTree,
-  PlusCircle,
+  PackageCheck,
   Store,
   TriangleAlert,
 } from "lucide-react";
@@ -14,7 +13,7 @@ import { useAuth } from "@/providers/AuthProvider";
 
 const NAV_ITEMS = [
   { href: "/seller/books", label: "Inventory", icon: LayoutGrid },
-  { href: "/seller/books?new=1", label: "Add Book", icon: PlusCircle },
+  { href: "/seller/returns", label: "Rental returns", icon: PackageCheck },
 ];
 
 export default function SellerLayout({
@@ -69,7 +68,7 @@ export default function SellerLayout({
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-2">
@@ -86,6 +85,10 @@ export default function SellerLayout({
             {user?.first_name?.[0]?.toUpperCase() ?? "?"}
           </span>
         </header>
+        <nav aria-label="Dashboard navigation" className="flex flex-wrap gap-4 border-b bg-white px-4 py-3 text-sm md:hidden">
+          {NAV_ITEMS.map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined} className="underline">{item.label}</Link>)}
+          <Link href="/" className="underline">Storefront</Link>
+        </nav>
 
         {user && user.seller_profile?.verified === false && (
           <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 sm:px-6">

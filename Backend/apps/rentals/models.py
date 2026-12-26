@@ -15,6 +15,7 @@ class Rental(models.Model):
     book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name='rentals')
     rental_date = models.DateTimeField(auto_now_add=True)
     return_due_date = models.DateTimeField()
+    return_requested_at = models.DateTimeField(null=True, blank=True)
     returned_at = models.DateTimeField(null=True, blank=True)
     rental_fee = models.DecimalField(max_digits=10, decimal_places=2)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)

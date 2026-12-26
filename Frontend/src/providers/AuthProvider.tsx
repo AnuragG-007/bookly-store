@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCartStore } from "@/lib/store/useCartStore";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { useRouter } from "next/navigation";
 import { AxiosError } from "axios";
 import apiClient, {
@@ -105,7 +105,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (refresh) void apiClient.post("/auth/logout/", { refresh }).catch(() => undefined);
     clearTokens();
     cache.clear();
-    useCartStore.getState().setCartCount(0);
     setUser(null);
     router.push("/login");
   }, [router, cache]);
@@ -141,5 +140,5 @@ export function getAuthErrorMessage(error: unknown): string {
       error.response?.data?.non_field_errors?.[0];
     if (typeof detail === "string") return detail;
   }
-  return "Something went wrong. Please try again.";
+  return apiErrorMessage(error, "Something went wrong. Please try again.");
 }

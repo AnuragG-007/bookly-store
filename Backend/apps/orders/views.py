@@ -24,10 +24,12 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
     def checkout(self, request):
         serializer = CheckoutInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        checkout_key = serializer.validated_data.pop('checkout_key', None)
         
         order = OrderService.process_checkout(
             user=request.user, 
-            shipping_data=serializer.validated_data
+            shipping_data=serializer.validated_data,
+            checkout_key=checkout_key,
         )
         
         output_serializer = self.get_serializer(order)

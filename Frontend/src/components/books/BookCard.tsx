@@ -5,14 +5,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, Plus } from "lucide-react";
 import { BookCover } from "@/components/books/BookCover";
 import apiClient from "@/lib/api/client";
-import { useCartStore } from "@/lib/store/useCartStore";
+import { apiErrorMessage } from "@/lib/api/errors";
 import type { Book } from "@/lib/types";
 import { useAuth } from "@/providers/AuthProvider";
 
 export function BookCard({ book }: { book: Book }) {
   const cache = useQueryClient();
   const { isAuthenticated } = useAuth();
-  const incrementCartCount = useCartStore(state => state.incrementCartCount);
   const path = `/books/${book.id}`;
   const author = typeof book.author === "string" ? book.author : book.author.name;
   const category = typeof book.category === "string" ? book.category : book.category.name;
@@ -20,7 +19,6 @@ export function BookCard({ book }: { book: Book }) {
   const add = useMutation({
     mutationFn: () => apiClient.post("/cart/items/", { book_id: book.id, quantity: 1 }),
     onSuccess: () => {
-      incrementCartCount(1);
       cache.invalidateQueries({ queryKey: ["cart"] });
     },
   });
@@ -51,7 +49,7 @@ export function BookCard({ book }: { book: Book }) {
             </Link>
           )}
         </div>
-        {add.isError && <p className="shop-book-error" role="alert">Couldn’t add this title. Check your cart or try again.</p>}
+        {add.isError && <p className="shop-book-error" role="alert">{apiErrorMessage(add.error, "Couldn’t add this title. Check your cart or try again.")}</p>}
         {add.isSuccess && <span className="sr-only" role="status">Added to your cart</span>}
       </div>
     </article>

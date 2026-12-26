@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { RequireAccount } from "@/components/auth/AccountPrompt";
+
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Loader2,
@@ -13,28 +15,21 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import apiClient from "@/lib/api/client";
-import { useCartStore } from "@/lib/store/useCartStore";
-import type { Cart, CheckoutPayload, Order } from "@/lib/types";
+import { useCart } from "@/lib/cart/useCart";
+import { apiErrorMessage } from "@/lib/api/errors";
+import type { CheckoutPayload, Order } from "@/lib/types";
 
 // All fields are optional on the backend — validated only when provided, so
 // someone can check out with just a subset filled in (e.g. digital-only
 // orders, or pickup rather than shipping).
 const checkoutSchema = z.object({
-  shipping_address: z.string().optional().or(z.literal("")),
-  city: z.string().optional().or(z.literal("")),
-  postal_code: z.string().optional().or(z.literal("")),
+  shipping_address: z.string().trim().min(1).max(500),
+  city: z.string().trim().min(1).max(100),
+  state: z.string().trim().max(100),
+  postal_code: z.string().trim().max(20),
+  country: z.string().trim().min(1).max(100),
 });
 type CheckoutFormValues = z.infer<typeof checkoutSchema>;
-
-function useCart() {
-  return useQuery({
-    queryKey: ["cart"],
-    queryFn: async () => {
-      const { data } = await apiClient.get<Cart>("/cart/");
-      return data;
-    },
-  });
-}
 
 function OrderSuccessView({ order }: { order: Order }) {
   return (
@@ -88,17 +83,21 @@ function OrderSuccessView({ order }: { order: Order }) {
 }
 
 export default function CheckoutPage() {
-  const { data: cart, isLoading: cartLoading } = useCart();
+  return <RequireAccount action="check out"><CheckoutContent /></RequireAccount>;
+}
+
+function CheckoutContent() {
+  const { data: cart, isLoading: cartLoading, isError: cartError, refetch } = useCart();
   const queryClient = useQueryClient();
-  const setCartCount = useCartStore((s) => s.setCartCount);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
+  const checkoutKey = useRef<string | null>(null);
 
   const {
     register,
     handleSubmit,
   } = useForm<CheckoutFormValues>({
     resolver: zodResolver(checkoutSchema),
-    defaultValues: { shipping_address: "", city: "", postal_code: "" },
+    defaultValues: { shipping_address: "", city: "", state: "", postal_code: "", country: "" },
   });
 
   const checkout = useMutation({
@@ -106,28 +105,33 @@ export default function CheckoutPage() {
       apiClient.post<Order>("/orders/checkout/", payload),
     onSuccess: ({ data }) => {
       setCompletedOrder(data);
-      setCartCount(0);
       queryClient.invalidateQueries();
     },
   });
 
   function onSubmit(values: CheckoutFormValues) {
-    // Send only fields that were actually filled in, rather than empty
-    // strings, so the backend's own optional-field defaults apply.
-    const payload: CheckoutPayload = {};
-    if (values.shipping_address) payload.shipping_address = values.shipping_address;
-    if (values.city) payload.shipping_city = values.city;
-    if (values.postal_code) payload.shipping_postal_code = values.postal_code;
-    checkout.mutate(payload);
+    checkoutKey.current ??= crypto.randomUUID();
+    checkout.mutate({
+      checkout_key: checkoutKey.current,
+      shipping_address: values.shipping_address,
+      shipping_city: values.city,
+      shipping_state: values.state,
+      shipping_postal_code: values.postal_code,
+      shipping_country: values.country,
+    });
   }
 
   if (completedOrder) {
     return <OrderSuccessView order={completedOrder} />;
   }
 
-  const subtotal = cart ? Number(cart.total_price) : 0;
-  const shipping = 0;
-  const total = subtotal + shipping;
+  if (cartError) {
+    return <section className="mx-auto max-w-xl p-10"><p role="alert">Could not load your cart.</p><button className="underline" onClick={() => refetch()}>Try again</button></section>;
+  }
+  if (!cartLoading && !cart?.items.length) {
+    return <section className="mx-auto max-w-xl p-10"><h1 className="font-serif text-2xl">Your cart is empty</h1><Link className="underline" href="/books">Browse books</Link></section>;
+  }
+  const total = Number(cart?.total_price ?? 0);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
@@ -151,7 +155,7 @@ export default function CheckoutPage() {
             <input
               required
               id="shipping_address"
-              placeholder="123 Main Street"
+              placeholder="123 Main Street" autoComplete="street-address" maxLength={500}
               {...register("shipping_address")}
               className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
             />
@@ -163,7 +167,7 @@ export default function CheckoutPage() {
                 htmlFor="city"
                 className="mb-1.5 block text-sm font-medium text-slate-700"
               >
-                City <span className="font-normal text-slate-400">(optional)</span>
+                City
               </label>
               <input
                 id="city"
@@ -189,11 +193,21 @@ export default function CheckoutPage() {
             </div>
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-sm font-medium">State or province (optional)
+              <input className="mt-1 block w-full rounded-lg border border-slate-200 p-2.5"
+                autoComplete="address-level1" maxLength={100} {...register("state")} />
+            </label>
+            <label className="text-sm font-medium">Country
+              <input className="mt-1 block w-full rounded-lg border border-slate-200 p-2.5"
+                autoComplete="country-name" required maxLength={100} {...register("country")} />
+            </label>
+          </div>
+
           {checkout.isError && (
             <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
               <TriangleAlert className="h-4 w-4 shrink-0" />
-              Couldn't place your order. Please check your details and try
-              again.
+              {apiErrorMessage(checkout.error, "Couldn’t place the order. Check your details and try again.")}
             </div>
           )}
 
@@ -237,20 +251,7 @@ export default function CheckoutPage() {
 
               <div className="my-4 h-px bg-slate-100" />
 
-              <dl className="space-y-2.5 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Subtotal</dt>
-                  <dd className="font-medium text-slate-800">
-                    ${subtotal.toFixed(2)}
-                  </dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Estimated shipping</dt>
-                  <dd className="font-medium text-slate-800">
-                    ${shipping.toFixed(2)}
-                  </dd>
-                </div>
-              </dl>
+
 
               <div className="my-4 h-px bg-slate-100" />
 

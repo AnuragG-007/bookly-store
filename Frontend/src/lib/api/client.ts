@@ -4,9 +4,10 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 import type { TokenResponse } from "@/lib/types";
+import { authHref } from "@/lib/auth/returnPath";
 
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1/";
+  (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1/").replace(/\/+$/, "") + "/";
 
 const ACCESS_TOKEN_KEY = "bookhub_access_token";
 const REFRESH_TOKEN_KEY = "bookhub_refresh_token";
@@ -19,7 +20,8 @@ const ACCESS_TOKEN_COOKIE = ACCESS_TOKEN_KEY;
 
 function setAccessTokenCookie(access: string): void {
   if (typeof document === "undefined") return;
-  document.cookie = `${ACCESS_TOKEN_COOKIE}=${access}; path=/; samesite=lax`;
+  const secure = window.location.protocol === "https:" ? "; secure" : "";
+  document.cookie = `${ACCESS_TOKEN_COOKIE}=${access}; path=/; samesite=lax${secure}`;
 }
 
 function clearAccessTokenCookie(): void {
@@ -52,12 +54,6 @@ export function setTokens(tokens: TokenResponse): void {
   setAccessTokenCookie(tokens.access);
 }
 
-export function setAccessToken(access: string): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, access);
-  setAccessTokenCookie(access);
-}
-
 export function clearTokens(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(ACCESS_TOKEN_KEY);
@@ -71,6 +67,7 @@ export function clearTokens(): void {
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 65_000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -79,7 +76,8 @@ export const apiClient = axios.create({
 // Attach Authorization header on every request.
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = getAccessToken();
+    const isPublicAuth = /^\/?auth\/(login|register|refresh)\//.test(config.url ?? "");
+    const token = isPublicAuth ? null : getAccessToken();
     if (token) {
       config.headers.set
         ? config.headers.set("Authorization", `Bearer ${token}`)
@@ -126,9 +124,7 @@ apiClient.interceptors.response.use(
     const originalRequest = error.config as RetriableRequestConfig | undefined;
 
     const status = error.response?.status;
-    const isAuthEndpoint =
-      originalRequest?.url?.includes("/auth/refresh/") ||
-      originalRequest?.url?.includes("/auth/login/");
+    const isAuthEndpoint = /^\/?auth\/(login|register|refresh|logout)\//.test(originalRequest?.url ?? "");
 
     if (status !== 401 || !originalRequest || originalRequest._retry || isAuthEndpoint) {
       return Promise.reject(error);
@@ -163,9 +159,13 @@ apiClient.interceptors.response.use(
     try {
       const { data } = await axios.post<TokenResponse>(
         `${API_BASE_URL}auth/refresh/`,
-        { refresh: refreshToken }
+        { refresh: refreshToken },
+        { timeout: 65_000 },
       );
 
+      if (getRefreshToken() !== refreshToken) {
+        throw new Error("The active session changed while refreshing.");
+      }
       setTokens(data);
       processQueue(null, data.access);
 
@@ -176,9 +176,12 @@ apiClient.interceptors.response.use(
       return apiClient(originalRequest);
     } catch (refreshError) {
       processQueue(refreshError, null);
-      clearTokens();
-      if (typeof window !== "undefined") {
-        window.location.href = "/login";
+      if (getRefreshToken() === refreshToken && axios.isAxiosError(refreshError) &&
+          [401, 403].includes(refreshError.response?.status ?? 0)) {
+        clearTokens();
+        if (typeof window !== "undefined") {
+          window.location.assign(authHref("/login", window.location.pathname + window.location.search));
+        }
       }
       return Promise.reject(refreshError);
     } finally {

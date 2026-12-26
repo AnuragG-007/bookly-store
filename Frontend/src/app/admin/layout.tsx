@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, LayoutDashboard, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, LayoutDashboard, PackageCheck, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 
 const NAV_ITEMS = [
   { href: "/admin/sellers", label: "Seller Approvals", icon: Users },
+  { href: "/admin/returns", label: "Rental returns", icon: PackageCheck },
 ];
 
 // Not yet built — shown disabled so the sidebar reads as a real admin
@@ -91,7 +92,7 @@ export default function AdminLayout({
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
           <div>
@@ -107,6 +108,10 @@ export default function AdminLayout({
             {user?.first_name?.[0]?.toUpperCase() ?? "A"}
           </span>
         </header>
+        <nav aria-label="Dashboard navigation" className="flex flex-wrap gap-4 border-b bg-white px-4 py-3 text-sm md:hidden">
+          {NAV_ITEMS.map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined} className="underline">{item.label}</Link>)}
+          <Link href="/" className="underline">Storefront</Link>
+        </nav>
 
         <main className="flex-1 p-4 sm:p-6">{children}</main>
       </div>

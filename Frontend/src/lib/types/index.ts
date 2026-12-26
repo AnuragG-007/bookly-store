@@ -112,6 +112,7 @@ export interface Cart {
   id: string;
   items: CartItem[];
   total_price: string;
+  total_items: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -119,9 +120,12 @@ export interface Cart {
 // ---------------------------------------------------------------------------
 
 export interface CheckoutPayload {
+  checkout_key?: string;
   shipping_address?: string;
   shipping_city?: string;
+  shipping_state?: string;
   shipping_postal_code?: string;
+  shipping_country?: string;
 }
 
 export interface OrderItem {
@@ -159,6 +163,7 @@ export interface Rental {
   book: Book;
   rental_date: string;
   return_due_date: string;
+  return_requested_at: string | null;
   returned_at: string | null;
   rental_fee: string;
   status: string;

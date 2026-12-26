@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { BookOpen, CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
+import { BookOpen, Loader2, TriangleAlert } from "lucide-react";
+import { authHref, safeReturnPath } from "@/lib/auth/returnPath";
 import { useAuth, getAuthErrorMessage } from "@/providers/AuthProvider";
 
 const registerSchema = z
@@ -29,10 +30,14 @@ const registerSchema = z
 type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
+  return <Suspense fallback={<p className="p-8" role="status">Loading account form…</p>}><RegisterForm /></Suspense>;
+}
+
+function RegisterForm() {
   const { register: registerUser } = useAuth();
   const router = useRouter();
+  const returnTo = safeReturnPath(useSearchParams().get("callbackUrl"));
   const [formError, setFormError] = useState<string | null>(null);
-  const [isSellerSubmitted, setIsSellerSubmitted] = useState(false);
 
   const {
     register,
@@ -59,12 +64,7 @@ export default function RegisterPage() {
     try {
       await registerUser(values);
 
-      if (values.role === "SELLER") {
-        setIsSellerSubmitted(true);
-        setTimeout(() => router.push("/"), 1800);
-      } else {
-        router.push("/");
-      }
+      router.replace(returnTo ?? (values.role === "SELLER" ? "/seller/books" : "/"));
     } catch (err) {
       setFormError(getAuthErrorMessage(err));
     }
@@ -105,23 +105,6 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          {isSellerSubmitted ? (
-            <div
-              role="status"
-              className="flex flex-col items-center gap-3 py-8 text-center"
-            >
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-                <CheckCircle2 className="h-6 w-6" />
-              </span>
-              <h1 className="text-xl font-bold text-slate-900">
-                Seller account submitted
-              </h1>
-              <p className="max-w-xs text-sm text-slate-500">
-                Your seller profile is ready. Open your seller dashboard to add a listing.
-              </p>
-            </div>
-          ) : (
-            <>
               <h1 className="text-2xl font-bold text-slate-900">
                 Create your account
               </h1>
@@ -308,14 +291,13 @@ export default function RegisterPage() {
               <p className="mt-6 text-center text-sm text-slate-500">
                 Already have an account?{" "}
                 <Link
-                  href="/login"
+                  href={authHref("/login", returnTo)}
                   className="font-medium text-indigo-600 hover:text-indigo-700"
                 >
                   Log in
                 </Link>
               </p>
-            </>
-          )}
+
         </div>
       </div>
     </div>

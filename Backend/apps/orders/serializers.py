@@ -16,11 +16,12 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 
 class CheckoutInputSerializer(serializers.Serializer):
-    shipping_address = serializers.CharField(required=False, allow_blank=True, default='')
-    shipping_city = serializers.CharField(required=False, allow_blank=True, default='')
-    shipping_state = serializers.CharField(required=False, allow_blank=True, default='')
-    shipping_postal_code = serializers.CharField(required=False, allow_blank=True, default='')
-    shipping_country = serializers.CharField(required=False, allow_blank=True, default='')
+    checkout_key = serializers.UUIDField(required=False)
+    shipping_address = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
+    shipping_city = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    shipping_state = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    shipping_postal_code = serializers.CharField(max_length=20, required=False, allow_blank=True, default='')
+    shipping_country = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
 
 
 class OrderSerializer(serializers.ModelSerializer):

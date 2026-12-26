@@ -1,5 +1,7 @@
 "use client";
 
+import { RequireAccount } from "@/components/auth/AccountPrompt";
+
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/providers/AuthProvider";
@@ -7,7 +9,11 @@ import apiClient from "@/lib/api/client";
 import type { Order } from "@/lib/types";
 
 export default function OrdersPage() {
-  const { user, isLoading } = useAuth();
+  return <RequireAccount action="view your orders"><OrdersContent /></RequireAccount>;
+}
+
+function OrdersContent() {
+  const { user } = useAuth();
   const orders = useQuery({
     queryKey: ["orders", user?.id],
     enabled: Boolean(user),
@@ -16,8 +22,7 @@ export default function OrdersPage() {
   return (
     <section className="shop-shelves">
       <h1 className="mb-6 font-serif text-4xl">Order history</h1>
-      {isLoading || orders.isLoading ? <p>Loading orders…</p> :
-        !user ? <Link className="underline" href="/login">Sign in to see your orders</Link> :
+      {orders.isLoading ? <p>Loading orders…</p> :
         orders.isError ? <button onClick={() => orders.refetch()}>Could not load orders. Try again</button> :
         orders.data?.length === 0 ? <Link href="/books" className="underline">Browse books to place your first order</Link> :
         orders.data?.map(order => (

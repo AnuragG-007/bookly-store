@@ -32,7 +32,7 @@ export function Storefront({ home = false }: { home?: boolean }) {
     queryFn: async ({ signal }) => {
       const params = { search: term, ordering, ...(category && { category }), ...(availability && { [availability]: true }) };
       const response = await apiClient.get("/books/", { params, signal });
-      return extractResults<Book>(response.data);
+      return extractResults<Book>(response.data).filter(book => book.sale_available || book.rent_available);
     },
   });
 

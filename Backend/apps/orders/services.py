@@ -8,14 +8,30 @@ from apps.books.models import Book
 class OrderService:
     @staticmethod
     @transaction.atomic
-    def process_checkout(user, shipping_data: dict = None) -> Order:
+    def process_checkout(user, shipping_data: dict = None, checkout_key=None) -> Order:
         try:
             cart = Cart.objects.select_for_update().get(user=user)
-            cart_items = cart.items.select_related('book').select_for_update()
-            if not cart_items.exists():
-                raise ValidationError("Cannot perform checkout with an empty cart.")
         except Cart.DoesNotExist:
+            if checkout_key:
+                completed = Order.objects.filter(user=user, checkout_key=checkout_key).first()
+                if completed:
+                    return completed
             raise ValidationError("Cannot perform checkout with an empty cart.")
+
+        if checkout_key:
+            completed = Order.objects.filter(user=user, checkout_key=checkout_key).first()
+            if completed:
+                return completed
+
+        cart_items = list(cart.items.select_for_update())
+        if not cart_items:
+            raise ValidationError("Cannot perform checkout with an empty cart.")
+        books = {
+            book.pk: book
+            for book in Book.objects.select_for_update().filter(
+                pk__in=[item.book_id for item in cart_items]
+            ).order_by("pk")
+        }
 
         shipping_data = shipping_data or {}
         profile = getattr(user, 'profile', None)
@@ -46,7 +62,7 @@ class OrderService:
 
         # Validate stock & calculate price snapshots
         for item in cart_items:
-            book = item.book
+            book = books[item.book_id]
             
             if not book.sale_available:
                 raise ValidationError(f"The book '{book.title}' is currently not available for purchase.")
@@ -72,6 +88,7 @@ class OrderService:
         # 3. Create the Order header with shipping address snapshot
         order = Order.objects.create(
             user=user,
+            checkout_key=checkout_key,
             total_amount=total_amount,
             status=Order.Status.CONFIRMED,
             payment_status=Order.PaymentStatus.UNPAID,
@@ -99,7 +116,7 @@ class OrderService:
         Book.objects.bulk_update(books_to_update, ['stock_quantity'])
 
         # Clear cart items after successful order creation
-        cart_items.delete()
+        cart.items.all().delete()
 
         return order
 

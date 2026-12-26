@@ -1,57 +1,25 @@
 "use client";
 
-import { useEffect } from "react";
+import { RequireAccount } from "@/components/auth/AccountPrompt";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import {
   Loader2,
   ShoppingCart,
   TriangleAlert,
 } from "lucide-react";
-import apiClient from "@/lib/api/client";
-import { useCartStore } from "@/lib/store/useCartStore";
+import { useCart } from "@/lib/cart/useCart";
 import { CartItemRow } from "@/components/cart/CartItemRow";
 import type { Cart } from "@/lib/types";
 
-const ESTIMATED_SHIPPING = 0;
-
-function useCart() {
-  return useQuery({
-    queryKey: ["cart"],
-    queryFn: async () => {
-      const { data } = await apiClient.get<Cart>("/cart/");
-      return data;
-    },
-  });
-}
-
 function OrderSummary({ cart }: { cart: Cart }) {
   const router = useRouter();
-  const subtotal = Number(cart.total_price);
-  const shipping = subtotal > 0 ? ESTIMATED_SHIPPING : 0;
-  const total = subtotal + shipping;
+  const total = Number(cart.total_price);
 
   return (
     <div className="sticky top-20 h-fit rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-sm font-semibold text-slate-900">Order summary</h2>
-
-      <dl className="mt-4 space-y-2.5 text-sm">
-        <div className="flex justify-between">
-          <dt className="text-slate-500">Subtotal</dt>
-          <dd className="font-medium text-slate-800">
-            ${subtotal.toFixed(2)}
-          </dd>
-        </div>
-        <div className="flex justify-between">
-          <dt className="text-slate-500">Estimated shipping</dt>
-          <dd className="font-medium text-slate-800">
-            ${shipping.toFixed(2)}
-          </dd>
-        </div>
-      </dl>
-
-      <div className="my-4 h-px bg-slate-100" />
 
       <div className="flex justify-between text-base font-bold text-slate-900">
         <span>Total</span>
@@ -73,18 +41,11 @@ function OrderSummary({ cart }: { cart: Cart }) {
 }
 
 export default function CartPage() {
-  const { data: cart, isLoading, isError } = useCart();
-  const setCartCount = useCartStore((s) => s.setCartCount);
+  return <RequireAccount action="view your cart"><CartContent /></RequireAccount>;
+}
 
-  // Keep the header badge in sync with whatever the server says the cart
-  // actually contains, since quantity edits happen on this page.
-  useEffect(() => {
-    if (cart) {
-      const total = cart.items.reduce((sum, item) => sum + item.quantity, 0);
-      setCartCount(total);
-    }
-  }, [cart, setCartCount]);
-
+function CartContent() {
+  const { data: cart, isLoading, isError, refetch } = useCart();
   if (isLoading) {
     return (
       <div className="mx-auto flex max-w-5xl items-center justify-center px-4 py-24">
@@ -100,7 +61,7 @@ export default function CartPage() {
         <p className="mt-3 font-semibold text-slate-900">
           Couldn't load your cart
         </p>
-        <p className="mt-1 text-sm text-slate-500">Please try again shortly.</p>
+        <button className="mt-3 text-sm text-emerald-900 underline" onClick={() => refetch()}>Try again</button>
       </div>
     );
   }

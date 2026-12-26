@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from .models import Category, Author, Publisher, Book
 from apps.users.models import SellerProfile
@@ -32,6 +34,8 @@ class BookDetailSerializer(serializers.ModelSerializer):
     author = AuthorSerializer(read_only=True)
     publisher = PublisherSerializer(read_only=True)
     seller = SellerProfileSummarySerializer(read_only=True)
+    price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    rental_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
 
     class Meta:
         model = Book
@@ -47,6 +51,9 @@ class BookCreateUpdateSerializer(serializers.ModelSerializer):
     category_id = serializers.UUIDField(write_only=True)
     author_id = serializers.UUIDField(write_only=True)
     publisher_id = serializers.UUIDField(write_only=True)
+    price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.00"))
+    rental_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.00"))
+    expected_stock_quantity = serializers.IntegerField(min_value=0, write_only=True, required=False)
 
     class Meta:
         model = Book
@@ -54,18 +61,13 @@ class BookCreateUpdateSerializer(serializers.ModelSerializer):
             'id', 'category_id', 'author_id', 'publisher_id',
             'title', 'isbn', 'description', 'price', 'rental_price',
             'stock_quantity', 'condition', 'cover_image',
-            'sale_available', 'rent_available'
+            'sale_available', 'rent_available', 'expected_stock_quantity'
         )
 
-    def validate_price(self, value):
-        if value < 0:
-            raise serializers.ValidationError("Price must be a positive number.")
-        return value
-
-    def validate_rental_price(self, value):
-        if value < 0:
-            raise serializers.ValidationError("Rental price must be a positive number.")
-        return value
+    def validate(self, attrs):
+        if 'expected_stock_quantity' in attrs and (self.instance is None or 'stock_quantity' not in attrs):
+            raise serializers.ValidationError({"expected_stock_quantity": "Only provide this value when changing stock."})
+        return attrs
 
     def validate_stock_quantity(self, value):
         if value < 0:

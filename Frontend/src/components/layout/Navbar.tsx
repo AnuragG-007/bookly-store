@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
-import { useCartStore } from "@/lib/store/useCartStore";
+import { useCart } from "@/lib/cart/useCart";
 
 const NAV_LINKS = [
   { href: "/books", label: "Catalog" },
@@ -141,7 +141,8 @@ function UserMenu() {
 }
 
 function CartButton() {
-  const cartCount = useCartStore((s) => s.cartCount);
+  const { data } = useCart();
+  const cartCount = data?.total_items ?? 0;
 
 
   return (

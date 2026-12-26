@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { BookOpen, Loader2, TriangleAlert } from "lucide-react";
+import { authHref, safeReturnPath } from "@/lib/auth/returnPath";
 import { useAuth, getAuthErrorMessage } from "@/providers/AuthProvider";
 
 const loginSchema = z.object({
@@ -17,8 +18,13 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
+  return <Suspense fallback={<p className="p-8" role="status">Loading account form…</p>}><LoginForm /></Suspense>;
+}
+
+function LoginForm() {
   const { login } = useAuth();
   const router = useRouter();
+  const returnTo = safeReturnPath(useSearchParams().get("callbackUrl"));
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
@@ -34,7 +40,7 @@ export default function LoginPage() {
     setFormError(null);
     try {
       await login(values);
-      router.push("/");
+      router.replace(returnTo ?? "/");
     } catch (err) {
       setFormError(getAuthErrorMessage(err));
     }
@@ -156,7 +162,7 @@ export default function LoginPage() {
           <p className="mt-6 text-center text-sm text-slate-500">
             Don't have an account?{" "}
             <Link
-              href="/register"
+              href={authHref("/register", returnTo)}
               className="font-medium text-indigo-600 hover:text-indigo-700"
             >
               Sign up

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Loader2, Minus, Plus, Trash2 } from "lucide-react";
+import { apiErrorMessage } from "@/lib/api/errors";
 import apiClient from "@/lib/api/client";
 import type { CartItem } from "@/lib/types";
 
@@ -32,7 +33,7 @@ export function CartItemRow({ item }: { item: CartItem }) {
   const unitPrice = Number(item.book.price);
 
   return (
-    <div className="flex items-center gap-4 border-b border-slate-100 py-4 last:border-b-0">
+    <div className="flex flex-wrap items-center gap-4 border-b border-slate-100 py-4 last:border-b-0">
       <Link
         href={`/books/${item.book.id}`}
         className="flex h-20 w-16 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600"
@@ -99,6 +100,11 @@ export function CartItemRow({ item }: { item: CartItem }) {
           <Trash2 className="h-4 w-4" />
         )}
       </button>
+      {(updateQuantity.isError || removeItem.isError) && (
+        <p className="basis-full text-sm text-rose-700" role="alert">
+          {apiErrorMessage(updateQuantity.error ?? removeItem.error, "Could not update this item. Try again.")}
+        </p>
+      )}
     </div>
   );
 }
